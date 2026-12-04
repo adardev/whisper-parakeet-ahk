@@ -156,13 +156,15 @@ class SamsungHealthManager(context: Context, @Suppress("UNUSED_PARAMETER") scope
                     val aggregate = withTimeoutOrNull(timeoutMs) {
                         store.aggregateData(aggregateRequest)
                     }
-                    val duration = aggregate?.dataList?.firstOrNull()?.value
-                    if (duration != null) {
-                        val seconds = duration.seconds.toDouble() + duration.nano / 1_000_000_000.0
+                    val durations = aggregate?.dataList.orEmpty().mapNotNull { it.value }
+                    if (durations.isNotEmpty()) {
+                        val seconds = durations.sumOf {
+                            it.seconds.toDouble() + it.nano / 1_000_000_000.0
+                        }
                         result.put("exerciseTotalDurationSeconds", seconds)
                         android.util.Log.i(
                             "SamsungHealthManager",
-                            "Duración agregada de ejercicio hoy: ${seconds.toLong()}s"
+                            "Duración agregada de ejercicio hoy: ${seconds.toLong()}s (${durations.size} valores)"
                         )
                     } else {
                         android.util.Log.w(

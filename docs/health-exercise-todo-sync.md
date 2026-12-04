@@ -10,6 +10,19 @@ El servidor acepta snapshots de ejercicio de hasta dos horas de antigüedad. Si 
 
 La compilación debe realizarse con Android SDK instalado; la verificación del servidor incluye sintaxis Python, lectura del snapshot de Firebase y lectura de Microsoft Graph.
 
+## Reconciliación del total visible en Samsung Health (3 dic 2026)
+
+En un día con ocho sesiones, el panel de Ejercicio mostró 2:12:42, mientras
+`TOTAL_DURATION` devolvió 114.4 min. Los intervalos anidados de
+`sessionDetails.startTime/endTime` dieron 132.33 min; los intervalos externos
+de cada registro dieron 141.5 min y contaban huecos más largos.
+
+El servidor conserva el agregado oficial salvo que los intervalos anidados lo
+superen por hasta 20%; en esa diferencia acotada usa los intervalos para
+coincidir con el total visible. Para snapshots sin agregado se conserva el
+fallback de `sessionDetails.durationSeconds`. Así, el caso actual acredita
+132.33 min y el cron normal completa `Ejercicio`; no se modifica To Do a mano.
+
 ## Duración diaria oficial de Samsung Health (16 nov 2026)
 
 El snapshot ahora incluye `data.exerciseTotalDurationSeconds`, calculado por
