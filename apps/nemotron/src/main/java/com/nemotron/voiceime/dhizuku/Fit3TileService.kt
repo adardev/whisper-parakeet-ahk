@@ -542,7 +542,9 @@ class Fit3TileService : AppFreezeTileService() {
         qsTile?.let { tile ->
             tile.label = "Sincronizando"
             tile.subtitle = null
-            tile.state = Tile.STATE_ACTIVE
+            // A sync operation is neither enabled nor disabled. Mark it unavailable so
+            // System UI renders the tile in its neutral gray state and ignores repeat taps.
+            tile.state = Tile.STATE_UNAVAILABLE
             tile.updateTile()
         }
     }
