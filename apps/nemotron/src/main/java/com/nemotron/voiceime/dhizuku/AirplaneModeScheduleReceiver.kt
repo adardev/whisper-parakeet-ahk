@@ -25,6 +25,28 @@ class AirplaneModeScheduleReceiver : BroadcastReceiver() {
             }
             AirplaneModeSchedule.ACTION_RETRY -> {
                 val enable = intent.getBooleanExtra(AirplaneModeSchedule.EXTRA_ENABLE, true)
+                val attempt = intent.getIntExtra(AirplaneModeSchedule.EXTRA_RETRY_ATTEMPT, 1)
+                if (!enable) {
+                    if (SleepModeController.isEnabled(context)) {
+                        AirplaneModeSchedule.cancelRetry(context)
+                        Log.i(TAG, "se cancela la restauración diurna: Sleep Mode volvió a activarse")
+                        return
+                    }
+                    runCatching {
+                        SleepModeActionService.start(
+                            context, enabled = false, retry = true,
+                            watchRestoreRetry = true, retryAttempt = attempt
+                        )
+                    }.onFailure {
+                        Log.e(TAG, "No se pudo reintentar la restauración AOD de Fit3", it)
+                        if (attempt < 3) AirplaneModeSchedule.scheduleRetry(context, false, attempt + 1)
+                    }.onSuccess { started ->
+                        if (!started && attempt < 3) {
+                            AirplaneModeSchedule.scheduleRetry(context, false, attempt + 1)
+                        }
+                    }
+                    return
+                }
                 if (!AirplaneModeSchedule.isScheduledActionCurrentWindow(enable)) {
                     AirplaneModeSchedule.cancelRetry(context)
                     Log.i(TAG, "se descarta reintento Sleep Mode atrasado o de desactivación; enable=$enable")

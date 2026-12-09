@@ -47,6 +47,8 @@ class SleepModeActionService : Service() {
         val scheduled = intent.getBooleanExtra(SCHEDULED, false)
         val enabled = intent.getBooleanExtra(ENABLED, true)
         val retry = intent.getBooleanExtra(AirplaneModeSchedule.EXTRA_RETRY, false)
+        val watchRestoreRetry = intent.getBooleanExtra(WATCH_RESTORE_RETRY, false)
+        val retryAttempt = intent.getIntExtra(AirplaneModeSchedule.EXTRA_RETRY_ATTEMPT, 1)
         applying.set(true)
         requestedEnabled = enabled
         worker.execute {
@@ -59,14 +61,18 @@ class SleepModeActionService : Service() {
                 }
                 // Carry the target chosen at the tap, rather than evaluating
                 // another toggle later when the worker eventually starts.
-                val result = if (scheduled) {
+                val result = if (watchRestoreRetry) {
+                    SleepModeController.retryWatchRestore(this)
+                } else if (scheduled) {
                     SleepModeController.setScheduledEnabled(this, enabled)
                 } else {
                     SleepModeController.setEnabled(this, enabled)
                 }
-                Log.i(TAG, "scheduled=$scheduled retry=$retry requested=$enabled success=${result.success}: ${result.message}")
+                Log.i(TAG, "scheduled=$scheduled retry=$retry watchRestoreRetry=$watchRestoreRetry attempt=$retryAttempt requested=$enabled success=${result.success}: ${result.message}")
                 if (result.success) {
                     AirplaneModeSchedule.cancelRetry(this)
+                } else if (watchRestoreRetry && retryAttempt < 3) {
+                    AirplaneModeSchedule.scheduleRetry(this, false, retryAttempt + 1)
                 } else if (!retry) {
                     AirplaneModeSchedule.scheduleRetry(this, enabled)
                 }
@@ -101,6 +107,7 @@ class SleepModeActionService : Service() {
         private const val CHANNEL = "sleep_mode_action"
         private const val SCHEDULED = "scheduled"
         private const val ENABLED = "enabled"
+        private const val WATCH_RESTORE_RETRY = "watch_restore_retry"
         private val applying = AtomicBoolean(false)
         @Volatile var requestedEnabled: Boolean? = null
             private set
@@ -110,6 +117,8 @@ class SleepModeActionService : Service() {
             scheduled: Boolean = false,
             enabled: Boolean? = null,
             retry: Boolean = false,
+            watchRestoreRetry: Boolean = false,
+            retryAttempt: Int = 1,
         ): Boolean {
             if (scheduled && enabled == false) {
                 Log.w(TAG, "Se rechaza cualquier desactivación programada de Sleep Mode")
@@ -125,6 +134,8 @@ class SleepModeActionService : Service() {
                 context.startForegroundService(Intent(context, SleepModeActionService::class.java)
                     .putExtra(SCHEDULED, scheduled)
                     .putExtra(AirplaneModeSchedule.EXTRA_RETRY, retry)
+                    .putExtra(WATCH_RESTORE_RETRY, watchRestoreRetry)
+                    .putExtra(AirplaneModeSchedule.EXTRA_RETRY_ATTEMPT, retryAttempt)
                     .putExtra(ENABLED, target))
             } catch (e: Exception) {
                 requestedEnabled = null

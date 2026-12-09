@@ -29,6 +29,15 @@ object SleepModeController {
         return applyEnabled(context, true)
     }
 
+    /** Retry only the daytime watch settings; never changes airplane mode. */
+    fun retryWatchRestore(context: Context): Result {
+        if (isEnabled(context)) return Result(true, true, "Sleep Mode volvió a activarse; restauración cancelada")
+        if (!RootShellManager.hasPermission()) return Result(false, false, "KernelSU no está disponible")
+        val routine = NightRoutineActions.run(context.applicationContext, night = false)
+        Log.i(TAG, "Reintento AOD diurno confirmado=${routine.success}: ${routine.message}")
+        return Result(routine.success, false, routine.message)
+    }
+
     private fun applyEnabled(context: Context, enabled: Boolean): Result {
         val wasEnabled = isEnabled(context)
         if (!RootShellManager.hasPermission()) {

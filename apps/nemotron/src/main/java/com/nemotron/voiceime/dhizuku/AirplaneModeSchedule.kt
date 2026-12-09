@@ -15,10 +15,12 @@ object AirplaneModeSchedule {
     const val ACTION_RETRY = "com.nemotron.voiceime.SLEEP_MODE_RETRY"
     const val EXTRA_ENABLE = "enable"
     const val EXTRA_RETRY = "retry"
+    const val EXTRA_RETRY_ATTEMPT = "retry_attempt"
     private const val REQUEST_ENABLE = 2308
     private const val REQUEST_DISABLE = 2309
     private const val REQUEST_RETRY = 2310
-    private const val RETRY_DELAY_MS = 10 * 60 * 1000L
+    private const val ENABLE_RETRY_DELAY_MS = 10 * 60 * 1000L
+    private const val RESTORE_RETRY_DELAY_MS = 30 * 1000L
 
     fun scheduleNext(context: Context) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
@@ -35,26 +37,23 @@ object AirplaneModeSchedule {
     }
 
     /** One bounded retry handles a transient KernelSU or BLE failure. */
-    fun scheduleRetry(context: Context, enabled: Boolean) {
+    fun scheduleRetry(context: Context, enabled: Boolean, attempt: Int = 1) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        if (!enabled) {
-            cancelRetry(context)
-            Log.w(TAG, "se descarta el reintento de apagado automático; Sleep Mode solo se desactiva manualmente")
-            return
-        }
         val intent = Intent(context, AirplaneModeScheduleReceiver::class.java)
             .setAction(ACTION_RETRY)
             .putExtra(EXTRA_ENABLE, enabled)
             .putExtra(EXTRA_RETRY, true)
+            .putExtra(EXTRA_RETRY_ATTEMPT, attempt)
         val retry = PendingIntent.getBroadcast(
             context, REQUEST_RETRY, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val at = System.currentTimeMillis() + RETRY_DELAY_MS
+        val delay = if (enabled) ENABLE_RETRY_DELAY_MS else RESTORE_RETRY_DELAY_MS
+        val at = System.currentTimeMillis() + delay
         try {
             alarmManager.cancel(retry)
             scheduleAlarm(alarmManager, context, at, retry)
-            Log.i(TAG, "reintento Sleep Mode en 10 minutos; enable=$enabled")
+            Log.i(TAG, "reintento Sleep Mode en ${delay / 1000}s; enable=$enabled intento=$attempt")
         } catch (e: SecurityException) {
             Log.e(TAG, "no se pudo programar el reintento de Sleep Mode", e)
         }

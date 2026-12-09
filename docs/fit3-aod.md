@@ -2,7 +2,7 @@
 
 ## Corrección vigente del 21 de octubre de 2026
 
-El único horario automático vigente es la activación a las 23:00. El apagado es manual; no hay activación por bloqueo de pantalla ni apagado a las 08:00. Sleep Mode envía AOD y Tocar para activar apagados; el apagado manual del modo los enciende. Levantar para activar permanece apagado en ambos estados.
+El único horario automático vigente es la activación a las 23:00. El apagado es manual; no hay activación por bloqueo de pantalla ni apagado a las 08:00. Sleep Mode apaga AOD, Tocar para activar y Levantar para activar; al apagarlo, los tres se restauran.
 
 El historial identifica la regresión: `8a467cd` implementó `SamsungFit3Handoff`, que liberaba la sesión SAP de Samsung antes del intercambio BLE. `6a6616e`, al separar los paquetes, eliminó esa cesión y el encendido temporal de Bluetooth, conservando el codec. El reloj no contestaba otra negociación SAP mientras Samsung Accessory mantenía la suya.
 

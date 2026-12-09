@@ -129,7 +129,10 @@ object Fit3AodController {
             }
 
             write(Fit3AodProtocol.frame(Fit3AodProtocol.setAod(enabled), sapMtu))
-            write(Fit3AodProtocol.frame(Fit3AodProtocol.setRaiseToWake(false), sapMtu))
+            // Sleep Mode disables every wake path at night. On exit, restore
+            // wrist wake as well as AOD/touch; otherwise the screen stays dark
+            // when the user raises their wrist even though AOD reads enabled.
+            write(Fit3AodProtocol.frame(Fit3AodProtocol.setRaiseToWake(enabled), sapMtu))
             write(Fit3AodProtocol.frame(Fit3AodProtocol.setTouchToWake(enabled), sapMtu))
             // A successful GATT write alone does not mean the setting changed.
             // Read the state twice, including a delayed read to catch an immediate undo.
@@ -137,7 +140,7 @@ object Fit3AodController {
             queryAndConfirm(enabled)
             Thread.sleep(1_000)
             queryAndConfirm(enabled)
-            Log.i(TAG, "VERIFIED AOD=$enabled RAISE_TO_WAKE=false TOUCH_TO_WAKE=$enabled, dos lecturas de la pulsera")
+            Log.i(TAG, "VERIFIED AOD=$enabled RAISE_TO_WAKE=$enabled TOUCH_TO_WAKE=$enabled, dos lecturas de la pulsera")
         }
 
         private fun queryAndConfirm(enabled: Boolean) {
@@ -150,7 +153,7 @@ object Fit3AodController {
                 val state = Fit3AodProtocol.displayState(message) ?: continue
                 Log.i(TAG, "READ AOD=${state.aod} RAISE_TO_WAKE=${state.raiseToWake} TOUCH_TO_WAKE=${state.touchToWake}")
                 if (state.aod != enabled) throw IOException("la pulsera devolvió AOD=${state.aod}")
-                if (state.raiseToWake != false) throw IOException("la pulsera devolvió Levantar para activar=${state.raiseToWake}")
+                if (state.raiseToWake != enabled) throw IOException("la pulsera devolvió Levantar para activar=${state.raiseToWake}")
                 if (state.touchToWake != enabled) throw IOException("la pulsera devolvió Tocar para activar=${state.touchToWake}")
                 return
             }

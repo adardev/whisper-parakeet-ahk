@@ -66,17 +66,15 @@ internal object SamsungFit3Handoff {
         if (accessoryPending) {
             val enabled = RootShellManager.unhideApp(ACCESSORY) && RootShellManager.unstopApp(ACCESSORY)
             if (enabled) {
-                val result = RootShellManager.execShellFresh(arrayOf(
-                    "am", "startservice", "--user", "0", "-n",
-                    "$ACCESSORY/.services.SAFrameworkService", "-a",
-                    "com.samsung.accessory.api.ISAGenFrameworkManager"
-                ))
-                if (result?.contains("Starting service:") == true && !result.contains("Error", true)) {
+                // Samsung's SAFrameworkService does not call startForeground.
+                // Starting it as an FGS causes a 30-second ANR on Android 16.
+                // Restoring visibility/stopped state is enough; Galaxy
+                // Wearable owns and binds the service when it reconnects.
+                if (RootShellManager.hasPermission()) {
                     preferences.edit().remove(RESTORE_ACCESSORY).commit()
-                    Log.i(TAG, "Samsung Accessory restaurado y servicio iniciado")
+                    Log.i(TAG, "Samsung Accessory visible y desbloqueado; Galaxy Wearable administra el servicio")
                 } else {
                     restored = false
-                    Log.e(TAG, "No se confirmó el reinicio de Samsung Accessory: $result")
                 }
             } else restored = false
         }
