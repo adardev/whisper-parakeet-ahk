@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbManager
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothProfile
 import android.util.Log
 
 /**
@@ -26,7 +28,13 @@ class CarConnectionReceiver : BroadcastReceiver() {
             UsbManager.ACTION_USB_ACCESSORY_DETACHED -> {
                 Log.i(TAG, "Accesorio USB desconectado")
                 CarDetector.setCarConnected(false)
-                AutoAndroidAuto.onCarDisconnected(ctx)
+                if (!CarDetector.isCarConnected()) AutoAndroidAuto.onCarDisconnected(ctx)
+            }
+            BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
+                val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_DISCONNECTED)
+                if (state == BluetoothProfile.STATE_CONNECTED || state == BluetoothProfile.STATE_DISCONNECTED) {
+                    CarDetector.setBluetoothConnected(ctx, state == BluetoothProfile.STATE_CONNECTED)
+                }
             }
         }
     }

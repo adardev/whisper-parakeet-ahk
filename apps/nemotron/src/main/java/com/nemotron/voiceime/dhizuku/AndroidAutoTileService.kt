@@ -43,6 +43,11 @@ class AndroidAutoTileService : AppFreezeTileService() {
                 android.util.Log.e(TAG, "Android Auto quedó visible pero no listo para media")
             }
             optionsTask.join()
+            // The car may have connected while Android Auto was frozen, so its
+            // USB/A2DP broadcast can predate this tile tap. Re-query only after
+            // Bluetooth has finished powering up, otherwise the cold-start
+            // profile query can race the radio and miss the paired head unit.
+            CarDetector.refresh(this, wakeAndroidAutoIfConnected = true)
         }.start()
     }
 
