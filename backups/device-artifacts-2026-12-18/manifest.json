@@ -1,0 +1,30 @@
+[
+  {
+    "file": "fit3-paused-edit-last-set.bin",
+    "sha256": "58342d317d1ebebb0ef4ac82bacfb99e6840f080783874aa514bc92bb4dbe10d",
+    "encrypted_file": "fit3-paused-edit-last-set.bin.gpg",
+    "encrypted_sha256": "36ac24baa0c656e45082ad9ced4510a0f1067d8b12f12d03b6f8263f9aa5b8d6",
+    "bytes": 18300166
+  },
+  {
+    "file": "fit3-artwork-day-ota.bin",
+    "sha256": "b7eb5405cb6301faa4ff4fb73ee50a47c2490acb278f487fab55323232e8a81f",
+    "encrypted_file": "fit3-artwork-day-ota.bin.gpg",
+    "encrypted_sha256": "19ff2c4239ed0d7dab43f088c95ae0ad790b0dbdc3c6f72e9a408b16a3af7f5a",
+    "bytes": 18300320
+  },
+  {
+    "file": "fit3-artwork-ota.bin",
+    "sha256": "cf63b6b258d13ff1922462f31d521fd84c53ccf3af990a2c8cbe38e8a74352ea",
+    "encrypted_file": "fit3-artwork-ota.bin.gpg",
+    "encrypted_sha256": "375de66990aa662d23eccbd4f89c1e29d62887003e62422394a5f4e0783727b3",
+    "bytes": 18300221
+  },
+  {
+    "file": "shealth-base-2026-11-26.apk",
+    "sha256": "f8f096e6625f908600ab8bbd6ec1826078c3f7ee8e6ef96f53dd7783aac7b23d",
+    "encrypted_file": "shealth-base-2026-11-26.apk.gpg",
+    "encrypted_sha256": "c6593e61c0fc8e71a6f9bf2b13cc466225ba285bc569f2b6dcf1d4f118a4f550",
+    "bytes": 354195445
+  }
+]

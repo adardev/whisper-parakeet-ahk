@@ -1,0 +1,44 @@
+[
+  {
+    "archive": "fit3_health_suite.tar.gz",
+    "sha256": "fe07eec9298fd22909504cdf62cbd4ce2f9af2d7f8e90aa8e8eac8640e0008ae",
+    "encrypted_file": "fit3_health_suite.tar.gz.gpg",
+    "encrypted_sha256": "4534504f088e618c291bdabd8c86ff08c82d858182efcef35a45f5f58cbb491c",
+    "bytes": 299110286
+  },
+  {
+    "archive": "meta-overlayfs-files.tar.gz",
+    "sha256": "358e572456858bc3b09e1e7665dee228695cf374fc0fb1de1092ff5ec88b72a2",
+    "encrypted_file": "meta-overlayfs-files.tar.gz.gpg",
+    "encrypted_sha256": "385a4d77f11d25ca5cc128b05717032da8dcf67de194b4b615520bba3f349bcd",
+    "bytes": 178209769
+  },
+  {
+    "archive": "meta-overlayfs-modules.img.gz",
+    "sha256": "ffd24ac0a48f701f282d52baca76dd09c20953210ed2ee38834e3adc1511e300",
+    "encrypted_file": "meta-overlayfs-modules.img.gz.gpg",
+    "encrypted_sha256": "d2356eafe3e5acc8d178cd29d494459cbb94ed58a9cb42c90f0b81f63a5409f1",
+    "bytes": 237500684
+  },
+  {
+    "archive": "nemotron-recents.tar.gz",
+    "sha256": "5c4bd839178c8c1f3a43770807876f5ea2c23fecda7a824a1d47c32e09682b9f",
+    "encrypted_file": "nemotron-recents.tar.gz.gpg",
+    "encrypted_sha256": "4537141c421ea3a643d05b24bb429c052276e8151d7e20e2dfdd5eb74988cedb",
+    "bytes": 42324421
+  },
+  {
+    "archive": "nemotron-session-patches.tar.gz",
+    "sha256": "e62fa5234ffa64bc19c69a942c69a3dca7be535994f8da661b78c75659072f28",
+    "encrypted_file": "nemotron-session-patches.tar.gz.gpg",
+    "encrypted_sha256": "9b65f669b31cf754a5de12d53b6b205ffa39ee94c95300d2261971e0af4cc43b",
+    "bytes": 294503613
+  },
+  {
+    "archive": "noogle-microg.tar.gz",
+    "sha256": "a688a8ec0f986d632f75f29af48d360ecd15dec828e263702bdc5d2166322603",
+    "encrypted_file": "noogle-microg.tar.gz.gpg",
+    "encrypted_sha256": "f7383e1179b894a804595df8d914b36c52ed5d1a63289c4bd4ee88482a779473",
+    "bytes": 135652328
+  }
+]
