@@ -119,3 +119,25 @@ después del reinicio que cargaba el registro de Quickstep. No se afirma que la
 barra en carpetas ni el arranque nuevo estén validados en el teléfono. Al
 reconectar, se debe instalar el candidato en el módulo persistente, reiniciar y
 comprobar Inicio, carpeta abierta, Recientes, Atrás y la barra de estado.
+
+## Aplicación verificada — 20 dic 2026
+
+Al reconectar ADB, el candidato `595f07cc…d8771b` ya estaba copiado en el
+módulo, el almacén de respaldo y `/data/local/tmp`, pero el
+`oneui-control.sh` instalado todavía fijaba el hash anterior
+`3021a6e5…d17c1`. El hook de arranque dejó `candidate_changed` y `oneui_failed`,
+por lo que One UI Home seguía usando el APK stock.
+
+Se instaló el controlador actualizado, que valida el candidato actual, y se
+ejecutó `enable`. `oneui-control.sh status` confirmó el APK stock sin cambios
+en `/system`, y el hash `595f07cc…d8771b` tanto en Zygote como en el proceso
+`com.sec.android.app.launcher` (PID 5784). Se abrió Recientes con
+`KEYCODE_APP_SWITCH`: ActivityTaskManager dejó `RecentsActivity` de Samsung
+como actividad superior, `mRecentsComponent` y el UID efectivo siguen siendo
+los de Samsung, y SystemUI tiene enlazado su `TouchInteractionService`.
+
+Este estado valida el parche de One UI Home y el Quickstep Samsung que ejecuta
+Recientes. El overlay explícito `OneUIQuickstep` todavía no aparece registrado
+por OverlayManager; el recurso activo ya resuelve al mismo componente Samsung.
+No se activó el overlay experimental de Recientes de Nemotron, cuyo módulo
+anterior apunta a un paquete que ya no existe y tuvo fallos de permisos.
