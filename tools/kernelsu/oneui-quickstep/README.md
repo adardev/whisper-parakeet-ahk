@@ -17,9 +17,12 @@ though the live framework resource now resolves to Samsung.
 ./tools/kernelsu/oneui-quickstep/build.ps1 -OutputDirectory "$env:TEMP/oneui-quickstep-build"
 ```
 
-The script compiles a static resource overlay, signs the APK with the local
-Android debug key, verifies the APK signature, and packages a KernelSU ZIP. It
-includes no boot scripts and does not restart Android components.
+The script compiles a resource overlay, signs the APK with the local Android
+debug key, verifies the APK signature, and packages a KernelSU ZIP under
+`product/overlay`. It also includes `product/overlay/config/config.xml`, which
+enables the overlay as immutable. Android 11 and later default unconfigured
+overlays to disabled. The module has no boot scripts and does not restart
+Android components.
 
 ## Activation requirements
 

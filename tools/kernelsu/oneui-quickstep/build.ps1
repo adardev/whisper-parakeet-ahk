@@ -20,11 +20,14 @@ Invoke-Checked "$bt/aapt2.exe" @('compile', '--dir', "$PSScriptRoot/overlay/res"
 Invoke-Checked "$bt/aapt2.exe" @('link', '-o', "$out/unsigned.apk", '--manifest', "$PSScriptRoot/overlay/AndroidManifest.xml", '-I', "$AndroidSdk/platforms/android-36/android.jar", "$out/resources.zip")
 Invoke-Checked "$bt/zipalign.exe" @('-f', '4', "$out/unsigned.apk", "$out/aligned.apk")
 $module = Join-Path $out 'module'
-$overlay = Join-Path $module 'system/product/overlay/OneUIQuickstep'
+$overlay = Join-Path $module 'product/overlay/OneUIQuickstep'
 New-Item -ItemType Directory -Force $overlay | Out-Null
 Invoke-Checked "$bt/apksigner.bat" @('sign', '--ks', "$env:USERPROFILE/.android/debug.keystore", '--ks-pass', 'pass:android', '--out', "$overlay/OneUIQuickstep.apk", "$out/aligned.apk")
 Invoke-Checked "$bt/apksigner.bat" @('verify', "$overlay/OneUIQuickstep.apk")
 Copy-Item "$PSScriptRoot/module.prop" "$module/module.prop" -Force
+$configDirectory = Join-Path $module 'product/overlay/config'
+New-Item -ItemType Directory -Force $configDirectory | Out-Null
+Copy-Item "$PSScriptRoot/overlay/config.xml" "$configDirectory/config.xml" -Force
 $zip = Join-Path $out 'OneUIQuickstep-KernelSU.zip'
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Compress-Archive -Path "$module/*" -DestinationPath $zip -Force

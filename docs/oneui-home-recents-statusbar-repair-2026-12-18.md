@@ -33,7 +33,10 @@ Además, el registro de pruebas anteriores documenta que al seleccionar Nemotron
 como Recents, su proceso recibió `SecurityException` por
 `MANAGE_ACTIVITY_TASKS` y `READ_FRAME_BUFFER` al registrar el listener de tareas.
 Por eso esa sustitución no se ha reactivado: volver a ponerla sin resolver esos
-permisos podría hacer que Nemotron se cierre y romper los gestos.
+permisos podría hacer que Nemotron se cierre y romper los gestos. El módulo
+viejo apuntaba a `com.nemotron.voiceime2`, que ya no está instalado; el Home
+actual es `com.sec.android.app.launcher` y el paquete Nemotron instalado es
+`com.nemotron.core`.
 
 El candidato `3021a6e5…d17c1` incluye la política persistente de una sola página
 de Inicio descrita en
@@ -74,3 +77,20 @@ Si una futura actualización de One UI Home cambia el APK stock, el controlador
 debe rechazar el montaje hasta reconstruir y validar un candidato para esa
 versión. No se debe forzar el montaje de un APK parcheado contra una base
 diferente.
+
+## Quickstep explícito en el módulo KernelSU
+
+La auditoría en vivo encontró el APK `OneUIQuickstep.apk` bajo
+`/product/overlay`, pero PackageManager y OverlayManager no listaban el
+paquete. El archivo sí pasó `idmap2 create` y mapeó
+`config_recentsComponentName`; faltaba la configuración de OverlayConfig que
+lo habilita. En Android 11 y posteriores, un overlay no configurado queda
+deshabilitado por defecto.
+
+El módulo ahora incluye `product/overlay/config/config.xml` con el paquete
+`com.nemotron.oneuiquickstep.overlay` habilitado e inmutable. El APK se compila
+sin atributos estáticos de manifiesto y se instala junto con ese archivo de
+configuración desde el constructor y el instalador del módulo. La confirmación
+de aplicación requiere un arranque, porque ActivityTaskManager lee el
+componente de Recientes al iniciar. El valor seguirá apuntando a Samsung, que
+conserva los permisos protegidos de Quickstep.

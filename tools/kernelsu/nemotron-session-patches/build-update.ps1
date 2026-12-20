@@ -31,6 +31,13 @@ if ($dialerActual -ne $dialerExpected) { throw "Samsung Phone candidate hash mis
 $androidAutoExpected = '6e14eb65f4df0293352ed5da478ada2445341b776956746693e75da205d17cd8'
 $androidAutoActual = (Get-FileHash -LiteralPath $AndroidAutoCandidateApk -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($androidAutoActual -ne $androidAutoExpected) { throw "Android Auto candidate hash mismatch: $androidAutoActual" }
+$quickstepOverlay = Join-Path $module 'product\overlay\OneUIQuickstep\OneUIQuickstep.apk'
+$quickstepExpected = '86535cbb0888e9dc95617ed890e99d819d0ab0c019d9b7c637e329439ac3f3f5'
+if ((Get-FileHash -LiteralPath $quickstepOverlay -Algorithm SHA256).Hash.ToLowerInvariant() -ne $quickstepExpected) {
+    throw 'OneUIQuickstep overlay APK hash mismatch.'
+}
+$quickstepConfig = Join-Path $module 'product\overlay\config\config.xml'
+if (-not (Test-Path -LiteralPath $quickstepConfig -PathType Leaf)) { throw 'OneUIQuickstep OverlayConfig file is missing.' }
 foreach ($name in @('boot-completed.sh','service.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','nemotron-root-actions.sh','hotinstall.sh','customize.sh')) {
     $path = Join-Path $module $name
     if (-not (Test-Path -LiteralPath $path)) { throw "Missing module file: $name" }
@@ -52,6 +59,12 @@ try {
     Copy-Item -LiteralPath $SettingsCandidateApk -Destination (Join-Path $stage 'nemotron-settings-app-filter-v2-private-dns-lock.apk')
     Copy-Item -LiteralPath $DialerCandidateApk -Destination (Join-Path $stage 'nemotron-samsung-dialer-fullscreen.apk')
     Copy-Item -LiteralPath $AndroidAutoCandidateApk -Destination (Join-Path $stage 'nemotron-aa-18_1-rail1dp.apk')
+    $quickstepStage = Join-Path $stage 'product\overlay\OneUIQuickstep'
+    New-Item -ItemType Directory -Path $quickstepStage -Force | Out-Null
+    Copy-Item -LiteralPath $quickstepOverlay -Destination (Join-Path $quickstepStage 'OneUIQuickstep.apk')
+    $quickstepConfigStage = Join-Path $stage 'product\overlay\config'
+    New-Item -ItemType Directory -Path $quickstepConfigStage -Force | Out-Null
+    Copy-Item -LiteralPath $quickstepConfig -Destination (Join-Path $quickstepConfigStage 'config.xml')
     Copy-Item -LiteralPath (Join-Path $module 'core-package.sh') -Destination $stage
     if ($CoreApk) {
         Copy-Item -LiteralPath (Join-Path $module 'action.sh') -Destination $stage
