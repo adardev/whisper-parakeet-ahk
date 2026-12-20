@@ -289,12 +289,13 @@ case "$action" in
       valid_package "$pkg" || exit 2
       state=$(dumpsys package "$pkg" 2>/dev/null | sed -n '/^[[:space:]]*User 0:/p')
       [ -n "$state" ] || continue
-      installed=0; hidden=0; disabled=0; stopped=false
+      installed=0; hidden=0; disabled=0; suspended=0; stopped=false
       case "$state" in *installed=true*) installed=1;; esac
       case "$state" in *hidden=true*) hidden=1;; esac
+      case "$state" in *suspended=true*) suspended=1;; esac
       case "$state" in *enabled=2*|*enabled=3*|*enabled=4*) disabled=1;; esac
       case "$state" in *stopped=true*) stopped=true;; *stopped=false*) stopped=false;; esac
-      printf '__NEMO_ROOT_PACKAGE_STATE__%s|%s|%s|%s|%s\n' "$pkg" "$installed" "$hidden" "$disabled" "$stopped"
+      printf '__NEMO_ROOT_PACKAGE_STATE__%s|%s|%s|%s|%s|%s\n' "$pkg" "$installed" "$hidden" "$disabled" "$suspended" "$stopped"
     done
     ;;
   package-stop)
@@ -329,9 +330,17 @@ case "$action" in
   package-enable)
     [ "$#" -eq 1 ] && valid_package "$1" || exit 2
     pkg=$1
+    state=$(dumpsys package "$pkg" 2>/dev/null | sed -n '/^[[:space:]]*User 0:/p')
+    [ -n "$state" ] || exit 1
+    case "$state" in
+      *installed=false*)
+        out=$(pm install-existing --user 0 "$pkg" 2>&1) || exit 1
+        ;;
+    esac
+    pm unsuspend --user 0 "$pkg" >/dev/null 2>&1 || exit 1
     out=$(pm enable --user 0 "$pkg" 2>&1) || exit 1
     state=$(dumpsys package "$pkg" 2>/dev/null | sed -n '/^[[:space:]]*User 0:/p')
-    case "$state" in *enabled=1*|*enabled=0*) printf '__NEMO_ROOT_PACKAGE_ENABLED__%s|1\n' "$pkg";; *) exit 1;; esac
+    case "$state" in *installed=true*suspended=false*enabled=1*|*installed=true*suspended=false*enabled=0*) printf '__NEMO_ROOT_PACKAGE_ENABLED__%s|1\n' "$pkg";; *) exit 1;; esac
     ;;
   package-unstop)
     [ "$#" -eq 1 ] && valid_package "$1" || exit 2

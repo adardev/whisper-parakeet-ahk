@@ -238,9 +238,12 @@ class HealthTransferService : Service() {
         val manager = SamsungHealthManager(this, serviceScope)
         val granted = manager.grantedPermissions()
         Log.i(TAG, "Permisos Samsung Health Data SDK concedidos=${granted.size}/${manager.permissionSetForSetup().size}: $granted")
-        val exercisePermission = Permission.of(DataTypes.EXERCISE, AccessType.READ)
-        if (exercisePermission !in granted) {
-            throw IllegalStateException("Falta permiso de lectura de ejercicio en Samsung Health")
+        val requiredPermissions = setOf(
+            Permission.of(DataTypes.EXERCISE, AccessType.READ),
+            Permission.of(DataTypes.BODY_COMPOSITION, AccessType.READ)
+        )
+        if (!granted.containsAll(requiredPermissions)) {
+            throw IllegalStateException("Faltan permisos de ejercicio o peso en Samsung Health")
         }
         val end = Instant.now()
         // El tile transfiere datos recientes. Leer toda la historia aquí hace

@@ -199,3 +199,75 @@ El servidor ejecutaba el cron cada minuto, pero Firebase respondía 404 para el 
 `SamsungHealthManager` consulta primero el ejercicio desde el inicio del día y pide `TOTAL_DURATION` con el intervalo de fechas `[hoy, mañana)`. El rango anterior con ambos extremos en hoy producía `InvalidRequestException: Time Range is invalid`. Se intenta también recuperar el histórico previo durante hasta cinco segundos: si no responde o falla, el snapshot conserva los registros de hoy, y no garantiza contener todos los registros históricos. Los demás tipos de datos conservan su ventana anterior.
 
 Tras instalar Core, al apagar el tile el SDK leyó tres sesiones y el agregado de 9104.418 segundos; Firestore confirmó la subida y el servidor leyó 151.7403 minutos. A las 15:32 el cron actualizó la tarea por su conciliación normal; el registro siguiente confirmó que Ejercicio ya no figuraba pendiente. No se completó manualmente. La versión instalada incluye además manejo de errores del histórico opcional; ese manejo adicional compiló, pero la prueba real anterior observó el caso de espera agotada.
+
+## Full history archive and cold package recovery — 20 December 2026
+
+Samsung Health Data SDK queries now page the complete exercise-session and body
+composition history from 1970. Every public `ExerciseSession` value is retained,
+including type/count, title/comment, heart-rate and cadence summaries, route,
+per-session logs, and swimming details. Weight measurements are no longer
+reduced to the latest point. The daily `/snapshots/{date}` document stays small
+for existing NAS readers; full records are idempotently stored as prefixed
+documents in the existing owner-write-only `/health/{uid}/snapshots` collection.
+Large JSON records split into `_archive_record_...` manifests and
+`_archive_chunk_...` documents. Existing Firestore rules therefore remain
+sufficient, while the NAS's exact `/snapshots/{yyyy-mm-dd}` lookups keep
+returning the daily view. The NAS Admin account can recover all prefixed
+archive documents. A daily snapshot is written only after every record and
+chunk upload succeeds. The Fit3 transfer requires both exercise and
+body-composition read permissions and fails visibly if either complete history
+cannot be read.
+
+To rebuild a record on the NAS, read each `_archive_record_...` manifest,
+fetch matching `_archive_chunk_{recordId}_{index}` documents for indices
+`0..chunkCount-1`, concatenate their `data` strings in index order, then parse
+the result as JSON. The full records archived this way are `EXERCISE` and
+`BODY_COMPOSITION`; the daily document carries the other recent Health streams
+unchanged.
+
+On the A54, `com.samsung.wearable.fit3plugin` was uninstalled for user 0. The
+matching Samsung-signed `2.2.14.26111751` base APK and KernelSU overlay were
+available locally. Restoring the exact Samsung base restored the package and
+let `fit3_native_routine_sync` reapply its checked overlay. The separate
+`com.samsung.android.app.watchmanager` package remained hidden and suspended.
+A background capability request, HostManager service start, and the Fit3
+plugin's explicit connect broadcast completed with Bluetooth enabled. No
+Galaxy Wearable tile action was used. The root package-enable action also now
+restores an existing system package for user 0 if a prior
+`pm uninstall --user 0` left it absent, and attempts to remove a package
+suspension before enabling it. Package state reports suspension separately so
+the tile can recognize a suspended group as off. On this phone, however,
+`com.samsung.android.lool` owns Samsung Health's suspension and Android keeps
+it suspended even after a root `pm unsuspend`. The tile now stops and reports
+that state instead of attempting a Health transfer that Samsung's SDK rejects
+as “Samsung Health is not installed”. Samsung Health was removed from Device
+Care's **Sleeping apps** list (it was not in **Deep sleeping apps**) and added
+to **Never auto sleeping apps**. After a phone reboot, Package Manager still
+reported it suspended by Device Care, so this is not yet cleared. Galaxy
+Wearable can remain suspended.
+
+Do not start `MainInfoActivity` as a headless reconnect mechanism. During
+diagnosis on this phone, launching that UI without Galaxy Wearable's
+app-registry provider caused Samsung's `MainInfoActivity.onResume` to throw a
+`NullPointerException` and show “Galaxy Fit3 Plugin keeps stopping”. The tile
+uses background plugin startup and explicit link-state verification instead.
+
+The tile's connection path now treats the optional Smart Fit app like the
+Samsung Health sync path: either app can remain suspended without aborting the
+Bluetooth request. Fit3 Plugin and Samsung Accessory remain required. On
+20 December, the actual tile connected the Fit3 with Samsung Health still
+suspended; the Bluetooth panel reported the watch connected. That run proves
+the Bluetooth path, not a Health or Firebase upload.
+
+For Maximum Power Saving on the A54, the app allow-list was enabled for every
+user-facing app shown in Samsung's Maximum settings. Device Care's Sleeping
+apps list was cleared, “Put unused apps to sleep” is off, and all apps offered
+by the Never auto sleeping list were added there. WhatsApp and WhatsApp
+Business were then both unsuspended while Maximum remained on. These settings
+were in place immediately before a verification reboot, but USB ADB vanished
+after reboot, so their post-boot state and the tile's post-boot reconnect are
+still unverified. Samsung Health remained suspended by Device Care even after
+it was removed from Sleeping apps and added to Never auto sleeping; its
+Samsung Health package does not currently resolve a launcher activity in the
+system app query. Do not claim Health/Firebase sync is fixed until that state
+is cleared and a real upload is observed.

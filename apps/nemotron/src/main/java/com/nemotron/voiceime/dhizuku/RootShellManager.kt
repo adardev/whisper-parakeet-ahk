@@ -13,8 +13,10 @@ object RootShellManager {
 
     data class RunningService(val component: String, val packageName: String, val bound: Boolean)
     data class PackageState(
+        val installed: Boolean = true,
         val hidden: Boolean,
         val disabled: Boolean,
+        val suspended: Boolean = false,
         val stopped: Boolean? = null
     )
     data class PackageToggleResult(val frozen: Boolean, val states: Map<String, PackageState>)
@@ -439,12 +441,14 @@ object RootShellManager {
         return result.detail.lineSequence().mapNotNull { line ->
             if (!line.startsWith("__NEMO_ROOT_PACKAGE_STATE__")) return@mapNotNull null
             val fields = line.removePrefix("__NEMO_ROOT_PACKAGE_STATE__").split('|')
-            if (fields.size != 5 || !PACKAGE_NAME.matches(fields[0])) return@mapNotNull null
-            if (fields.drop(1).take(3).any { it !in setOf("0", "1") }) return@mapNotNull null
-            val stopped = fields[4].toBooleanStrictOrNull()
+            if (fields.size != 6 || !PACKAGE_NAME.matches(fields[0])) return@mapNotNull null
+            if (fields.drop(1).take(4).any { it !in setOf("0", "1") }) return@mapNotNull null
+            val stopped = fields[5].toBooleanStrictOrNull()
             fields[0] to PackageState(
+                installed = fields[1] == "1",
                 hidden = fields[2] == "1",
                 disabled = fields[3] == "1",
+                suspended = fields[4] == "1",
                 stopped = stopped
             )
         }.toMap()

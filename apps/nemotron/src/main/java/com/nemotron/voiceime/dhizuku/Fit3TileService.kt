@@ -57,8 +57,7 @@ class Fit3TileService : AppFreezeTileService() {
         ) ?: throw IllegalStateException("No se pudo consultar el estado de Fit3")
         val health = states[targetPackage]
         val plugin = states[SAMSUNG_WEARABLE_PLUGIN]
-        val healthAndPluginFrozen = (health?.hidden == true || health?.disabled == true) &&
-            (plugin?.hidden == true || plugin?.disabled == true)
+        val healthAndPluginFrozen = health.isUnavailable() && plugin.isUnavailable()
         val smartFitFrozen = states[SMART_FIT_PACKAGE]?.let { it.hidden || it.disabled } ?: true
         return healthAndPluginFrozen && smartFitFrozen && !isFit3Connected()
     }
@@ -125,7 +124,8 @@ class Fit3TileService : AppFreezeTileService() {
                 val wasConnected = isFit3Connected(device.address)
                 val onlyFit3Connected = wasConnected && isFit3TheOnlyConnectedDevice(device.address)
                 val healthOrPluginFrozen = listOf(targetPackage, SAMSUNG_WEARABLE_PLUGIN).any { pkg ->
-                    pkg in hiddenPackages || pkg in disabledPackages
+                    val state = packageStates[pkg]
+                    pkg in hiddenPackages || pkg in disabledPackages || state?.suspended == true || state?.installed == false
                 }
                 val tileWasOff = healthOrPluginFrozen && !wasConnected
                 if (!tileWasOff) {
@@ -139,14 +139,24 @@ class Fit3TileService : AppFreezeTileService() {
                             "No se pudo activar Fit3 Plugin para desconectar la pulsera"
                         }
                     }
+                    if (wasConnected) {
+                        check(RootShellManager.ensurePackageEnabled(SAMSUNG_WEARABLE_PLUGIN)) {
+                            "No se pudo reactivar Fit3 Plugin para desconectar la pulsera"
+                        }
+                    }
                     // Repair every Health Connect permission Samsung Health
                     // declares before its transfer; no permission screen is
                     // launched, and KernelSU grants only missing entries.
                     if (targetPackage in hiddenPackages || targetPackage in disabledPackages) {
                         check(RootShellManager.unhideApp(targetPackage)) { "No se pudo habilitar Health para sincronizar" }
                     }
-                    RootShellManager.unstopApp(targetPackage)
-                    if (!RootShellManager.ensureHealthConnectPermissions(targetPackage)) {
+                    val healthReady = RootShellManager.ensurePackageEnabled(targetPackage)
+                    if (!healthReady) {
+                        Log.w(TAG, "Samsung Health sigue suspendido por Device Care; se desconectará Fit3 y la subida quedará pendiente")
+                        showMessage("Samsung Health sigue pausado; Fit3 puede desconectarse, la subida queda pendiente")
+                    }
+                    if (healthReady) RootShellManager.unstopApp(targetPackage)
+                    if (healthReady && !RootShellManager.ensureHealthConnectPermissions(targetPackage)) {
                         Log.e(TAG, "No se pudieron restaurar todos los permisos de Health Connect antes de desconectar Fit3")
                     }
                     // Preserve exercise data before asking Samsung's own plugin
@@ -296,15 +306,33 @@ class Fit3TileService : AppFreezeTileService() {
                             return@Thread
                         }
                         if (!RootShellManager.ensurePackageEnabled(pkg)) {
+                            if (pkg == targetPackage) {
+                                Log.w(TAG, "Samsung Health sigue suspendido por Device Care; se continúa la conexión Bluetooth")
+                                showMessage("Fit3 se conectará; Samsung Health sigue pausado y la subida queda pendiente")
+                                continue
+                            }
+                            if (pkg == SMART_FIT_PACKAGE) {
+                                Log.w(TAG, "Smart Fit sigue suspendida por Device Care; se continúa la conexión Bluetooth")
+                                continue
+                            }
                             Log.e(TAG, "No se pudo dejar habilitado $pkg para conectar Fit3")
                             return@Thread
                         }
                         if (!RootShellManager.unstopApp(pkg)) {
+                            if (pkg == targetPackage) {
+                                Log.w(TAG, "No se pudo quitar force-stop de Samsung Health; se continúa la conexión Bluetooth")
+                                continue
+                            }
+                            if (pkg == SMART_FIT_PACKAGE) {
+                                Log.w(TAG, "No se pudo quitar force-stop de Smart Fit; se continúa la conexión Bluetooth")
+                                continue
+                            }
                             Log.e(TAG, "No se pudo quitar force-stop de $pkg")
                             return@Thread
                         }
                     }
-                    if (!RootShellManager.ensureHealthConnectPermissions(targetPackage)) {
+                    if (RootShellManager.ensurePackageEnabled(targetPackage) &&
+                        !RootShellManager.ensureHealthConnectPermissions(targetPackage)) {
                         Log.e(TAG, "No se pudieron restaurar todos los permisos de Health Connect al activar Fit3")
                     }
                     if (!isBluetoothEnabled()) {
@@ -505,9 +533,8 @@ class Fit3TileService : AppFreezeTileService() {
                 tile.icon = createTileIcon()
                 tile.state = when {
                     states == null -> Tile.STATE_UNAVAILABLE
-                    (states[targetPackage]?.let { it.hidden || it.disabled } == true) &&
-                        (states[SAMSUNG_WEARABLE_PLUGIN]?.let { it.hidden || it.disabled } == true) &&
-                        (states[SMART_FIT_PACKAGE]?.let { it.hidden || it.disabled } != false) && !connected -> Tile.STATE_INACTIVE
+                    states[targetPackage].isUnavailable() && states[SAMSUNG_WEARABLE_PLUGIN].isUnavailable() &&
+                        (states[SMART_FIT_PACKAGE]?.isUnavailable() != false) && !connected -> Tile.STATE_INACTIVE
                     else -> Tile.STATE_ACTIVE
                 }
                 tile.updateTile()
@@ -535,6 +562,9 @@ class Fit3TileService : AppFreezeTileService() {
     private fun showMessage(message: String) = mainHandler.post {
         android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_LONG).show()
     }
+
+    private fun RootShellManager.PackageState?.isUnavailable(): Boolean =
+        this == null || !installed || hidden || disabled || suspended
 
     companion object {
         private val operationInProgress = AtomicBoolean(false)

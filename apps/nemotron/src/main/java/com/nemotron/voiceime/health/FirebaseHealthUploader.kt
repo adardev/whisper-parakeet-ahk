@@ -15,6 +15,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /** Uploads Samsung Health Data SDK snapshots to Firebase Firestore. */
 class FirebaseHealthUploader(private val context: Context) {
@@ -45,10 +47,52 @@ class FirebaseHealthUploader(private val context: Context) {
         val apiKey = SecureStore.getFirebaseApiKey(context)
         val auth = authenticate(apiKey)
         val project = SecureStore.DEFAULT_FIREBASE_PROJECT_ID
-        val url = "$FIRESTORE/$project/databases/(default)/documents/" +
+        val base = "$FIRESTORE/$project/databases/(default)/documents/"
+        val data = snapshot.optJSONObject("data") ?: JSONObject()
+        var archived = 0
+        val keys = data.keys()
+        while (keys.hasNext()) {
+            val type = keys.next()
+            if (type != "EXERCISE" && type != "BODY_COMPOSITION") continue
+            val records = data.optJSONArray(type) ?: continue
+            for (index in 0 until records.length()) {
+                val record = records.optJSONObject(index) ?: continue
+                archiveRecord(base, auth, type, record)
+                archived++
+            }
+        }
+        Log.i(TAG, "Archived $archived Samsung Health records into durable per-record documents")
+
+        // Keep the legacy daily snapshot compact and compatible with the NAS:
+        // per-record documents above are the complete backup; the daily view
+        // contains today's exercise sessions and counts for existing readers.
+        val compact = JSONObject(snapshot.toString())
+        val compactData = compact.optJSONObject("data") ?: JSONObject()
+        val recordCounts = JSONObject()
+        val dataKeys = compactData.keys().asSequence().toList()
+        for (type in dataKeys) {
+            val records = compactData.optJSONArray(type) ?: continue
+            recordCounts.put(type, records.length())
+            when (type) {
+                "EXERCISE" -> {
+                    val today = org.json.JSONArray()
+                    for (i in 0 until records.length()) {
+                        val record = records.optJSONObject(i) ?: continue
+                        if (record.optString("startTime").startsWith(date)) today.put(record)
+                    }
+                    compactData.put(type, today)
+                }
+                "BODY_COMPOSITION" -> compactData.put(type, org.json.JSONArray()
+                    .put(records.opt(records.length() - 1)))
+                else -> Unit
+            }
+        }
+        compact.put("archive", JSONObject().put("complete", true).put("recordCount", archived))
+        compact.put("archiveCounts", recordCounts)
+        val url = base +
             "health/${auth.localId}/snapshots/$date"
         Log.d(TAG, "Firestore upload project=$project uid=${auth.localId}")
-        val payload = toFirestoreDocument(snapshot).toString()
+        val payload = toFirestoreDocument(compact).toString()
         var backoffMs = 1_000L
         // Firebase is a best-effort daily snapshot. A long retry storm should
         // not pin a foreground service or block the Fit3 toggle.
@@ -73,6 +117,43 @@ class FirebaseHealthUploader(private val context: Context) {
             delay(backoffMs)
             backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
         }
+    }
+
+    private suspend fun archiveRecord(base: String, auth: Auth, type: String, record: JSONObject) {
+        val uid = record.optString("uid").ifBlank {
+            record.optString("startTime") + "_" + record.optString("endTime")
+        }
+        val safeId = URLEncoder.encode("${type}_$uid", StandardCharsets.UTF_8.name())
+            .replace("+", "%20")
+        val recordJson = record.toString()
+        val chunkSize = 150_000
+        val count = (recordJson.length + chunkSize - 1) / chunkSize
+        // Keep archive documents inside the already-authorized snapshots
+        // collection. Existing owner-only Firestore rules stay effective, and
+        // the NAS's exact `/snapshots/{date}` reads ignore these prefixed IDs.
+        val recordUrl = "${base}health/${auth.localId}/snapshots/_archive_record_$safeId"
+        val manifest = JSONObject().put("dataType", type).put("uid", uid)
+            .put("startTime", record.optString("startTime"))
+            .put("endTime", record.optString("endTime"))
+            .put("chunkCount", count).put("encoding", "json-utf8-text")
+        writeDocument(recordUrl, toFirestoreDocument(manifest), auth)
+        for (index in 0 until count) {
+            val start = index * chunkSize
+            val chunk = recordJson.substring(start, minOf(start + chunkSize, recordJson.length))
+            val chunkUrl = "${base}health/${auth.localId}/snapshots/_archive_chunk_${safeId}_$index"
+            val fields = JSONObject().put("recordId", safeId).put("index", index)
+                .put("data", chunk).put("dataType", type)
+            writeDocument(chunkUrl, toFirestoreDocument(fields), auth)
+        }
+    }
+
+    private suspend fun writeDocument(url: String, payload: JSONObject, auth: Auth) {
+        val response = request(Request.Builder().url(url)
+            .patch(payload.toString().toRequestBody("application/json".toMediaType()))
+            .header("Authorization", "Bearer ${auth.idToken}").build())
+        if (!response.first) throw IllegalStateException(
+            "Firebase archive HTTP ${response.second}: ${response.third.take(300)}"
+        )
     }
 
     private fun authenticate(apiKey: String): Auth {

@@ -30,14 +30,14 @@ class SamsungHealthManager(context: Context, @Suppress("UNUSED_PARAMETER") scope
     // Resolve SDK reflection metadata once per transfer, not for every point
     // in the 30-day history. Keep every field and session value unchanged.
     private val pointFields = mutableMapOf<Class<*>, List<java.lang.reflect.Field>>()
-    private val sessionMethods = mutableMapOf<Class<*>, MutableMap<String, java.lang.reflect.Method>>()
     // SDK 1.1.0 allocates internal executor pools for every store and has no
     // public close method. Reuse one process-wide store; SDK suspend requests
     // still cancel their own future when the calling coroutine is cancelled.
     private val store = stores.get(context)
-    // Samsung Health may keep the last weight measurement for years, while
-    // the other streams are intentionally limited to recent data.
-    private val bodyCompositionHistorySeconds = 10L * 365L * 24L * 60L * 60L
+    // Exercises and body composition are the durable backup streams. Query
+    // from the start of Unix time and page them instead of silently trimming
+    // either stream to the last month or the latest weight.
+    private val archiveHistoryStart = Instant.parse("1970-01-01T00:00:00Z")
 
     // Son tipos que Samsung Health Data SDK expone como registros legibles.
     private val readableTypes: List<DataType> = listOf(
@@ -101,13 +101,7 @@ class SamsungHealthManager(context: Context, @Suppress("UNUSED_PARAMETER") scope
         for (type in typesToRead) {
             try {
                 val typeStart = when (type) {
-                    DataTypes.BODY_COMPOSITION -> start.minusSeconds(bodyCompositionHistorySeconds)
-                    // Exercise history can become large enough for Samsung's
-                    // SDK to time out before today's data can be uploaded.
-                    DataTypes.EXERCISE -> maxOf(
-                        start,
-                        LocalDate.now(ZoneId.systemDefault()).atStartOfDay(ZoneId.systemDefault()).toInstant()
-                    )
+                    DataTypes.BODY_COMPOSITION, DataTypes.EXERCISE -> archiveHistoryStart
                     else -> start
                 }
                 val typeFilter = LocalTimeFilter.of(
@@ -122,16 +116,27 @@ class SamsungHealthManager(context: Context, @Suppress("UNUSED_PARAMETER") scope
                     DataTypes.BODY_COMPOSITION -> 5_000L
                     else -> 2_000L
                 }
-                val response = withTimeoutOrNull(timeoutMs) {
-                    store.readData(
-                        builder.setLocalTimeFilter(typeFilter).setOrdering(Ordering.ASC).build()
-                    )
-                }
-                if (response == null) {
+                val allPoints = mutableListOf<HealthDataPoint>()
+                var pageToken: String? = null
+                var pageCount = 0
+                var timedOut = false
+                do {
+                    val response = withTimeoutOrNull(timeoutMs) {
+                        var pageBuilder = builder.setLocalTimeFilter(typeFilter)
+                            .setOrdering(Ordering.ASC).setPageSize(500)
+                        if (!pageToken.isNullOrBlank()) pageBuilder = pageBuilder.setPageToken(pageToken)
+                        store.readData(pageBuilder.build())
+                    }
+                    if (response == null) { timedOut = true; break }
+                    allPoints.addAll(response.dataList)
+                    pageToken = response.pageToken
+                    pageCount++
+                } while (!pageToken.isNullOrBlank())
+                if (timedOut) {
                     android.util.Log.w("SamsungHealthManager",
                         "Tiempo agotado leyendo ${type.name} tras ${timeoutMs}ms; se omite del snapshot")
-                    if (type == DataTypes.EXERCISE) {
-                        throw IllegalStateException("Samsung Health no respondió a la consulta de ejercicio")
+                    if (type == DataTypes.EXERCISE || type == DataTypes.BODY_COMPOSITION) {
+                        throw IllegalStateException("Samsung Health no terminó de leer el histórico ${type.name}")
                     }
                     continue
                 }
@@ -139,11 +144,9 @@ class SamsungHealthManager(context: Context, @Suppress("UNUSED_PARAMETER") scope
                 // Puede haber años de mediciones de peso. El agente necesita
                 // el valor más reciente y Firestore limita cada documento a
                 // 1 MiB; conservar todo el histórico rompería la subida.
-                val dataPoints = if (type == DataTypes.BODY_COMPOSITION) {
-                    response.dataList.takeLast(1)
-                } else response.dataList
-                dataPoints.forEach { points.put(pointToJson(type, it)) }
+                allPoints.forEach { points.put(pointToJson(type, it)) }
                 result.put(type.name, points)
+                android.util.Log.i("SamsungHealthManager", "${type.name}: ${allPoints.size} registros en $pageCount páginas")
                 if (type == DataTypes.EXERCISE) {
                     android.util.Log.i("SamsungHealthManager", "Ejercicio leído: ${points.length()} registros")
                     // Use Samsung Health's official aggregate for the daily
@@ -172,45 +175,13 @@ class SamsungHealthManager(context: Context, @Suppress("UNUSED_PARAMETER") scope
                             "Samsung Health no devolvió la duración agregada de ejercicio de hoy"
                         )
                     }
-                    // Preserve the historical records when Samsung can return
-                    // them quickly; a slow history must not block today's sync.
-                    if (typeStart.isAfter(start)) {
-                        val history = try {
-                            withTimeoutOrNull(5_000L) {
-                                val historyFilter = LocalTimeFilter.of(
-                                    LocalDateTime.ofInstant(start, ZoneId.systemDefault()),
-                                    LocalDateTime.ofInstant(typeStart, ZoneId.systemDefault())
-                                )
-                                store.readData(
-                                    builder.setLocalTimeFilter(historyFilter)
-                                        .setOrdering(Ordering.ASC).build()
-                                )
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            android.util.Log.w("SamsungHealthManager", "Histórico de ejercicio no disponible: ${e.message}")
-                            null
-                        }
-                        if (history != null) {
-                            val currentIds = (0 until points.length()).mapNotNull {
-                                points.optJSONObject(it)?.optString("uid")
-                            }.toHashSet()
-                            history.dataList.forEach { point ->
-                                if (currentIds.add(point.uid.toString())) points.put(pointToJson(type, point))
-                            }
-                            android.util.Log.i("SamsungHealthManager", "Histórico de ejercicio: ${history.dataList.size} registros")
-                        } else {
-                            android.util.Log.w("SamsungHealthManager", "Histórico de ejercicio omitido por tiempo; se conservan los registros de hoy")
-                        }
-                    }
                 }
             } catch (e: Exception) {
                 // Unavailable/ungranted types do not prevent the rest of the snapshot,
                 // pero dejamos el motivo en log para no ocultar BODY_COMPOSITION.
                 android.util.Log.w("SamsungHealthManager",
                     "No se pudo leer ${type.name}: ${e.javaClass.simpleName}: ${e.message}")
-                if (e is CancellationException || type == DataTypes.EXERCISE) throw e
+                if (e is CancellationException || type == DataTypes.EXERCISE || type == DataTypes.BODY_COMPOSITION) throw e
             }
         }
         result
@@ -236,31 +207,40 @@ class SamsungHealthManager(context: Context, @Suppress("UNUSED_PARAMETER") scope
                         if (field.name == "SESSIONS" && value is List<*>) {
                             val details = JSONArray()
                             value.forEach { session ->
-                                if (session != null) {
-                                    val methods = sessionMethods.getOrPut(session.javaClass) { mutableMapOf() }
-                                    val call: (String) -> Any? = { name ->
-                                        methods.getOrPut(name) { session.javaClass.getMethod(name) }.invoke(session)
-                                    }
-                                    details.put(JSONObject()
-                                        .put("startTime", call("getStartTime").toString())
-                                        .put("endTime", call("getEndTime").toString())
-                                        .put("durationSeconds", call("getDuration").toString())
-                                        .put("distanceMeters", call("getDistance"))
-                                        .put("calories", call("getCalories"))
-                                        .put("meanHeartRate", call("getMeanHeartRate"))
-                                        .put("maxHeartRate", call("getMaxHeartRate"))
-                                        .put("meanSpeed", call("getMeanSpeed"))
-                                        .put("maxSpeed", call("getMaxSpeed"))
-                                        .put("meanCadence", call("getMeanCadence"))
-                                        .put("meanPower", call("getMeanPower"))
-                                        .put("autoDetected", call("getAutoDetected")))
-                                }
+                                if (session != null) details.put(reflectObject(session, depth = 0))
                             }
                             out.put("sessionDetails", details)
-                        } else out.put(field.name, value.toString())
+                        } else out.put(field.name, jsonValue(value, depth = 0))
                     }
                 }
             }
         return out
+    }
+
+    /** Serialize every public Samsung SDK session property, including route,
+     * interval logs, reps/count, comments, custom title and swim details. */
+    private fun reflectObject(value: Any, depth: Int): JSONObject {
+        val out = JSONObject()
+        if (depth > 3) return out.put("value", value.toString())
+        value.javaClass.methods.asSequence()
+            .filter { it.parameterCount == 0 && it.name.startsWith("get") && it.name != "getClass" }
+            .filterNot { it.name.contains("SDK_clientRelease") }
+            .sortedBy { it.name }
+            .forEach { method ->
+                runCatching {
+                    val property = method.name.removePrefix("get").replaceFirstChar { it.lowercase() }
+                    out.put(property, jsonValue(method.invoke(value), depth + 1))
+                }
+            }
+        return out
+    }
+
+    private fun jsonValue(value: Any?, depth: Int): Any = when (value) {
+        null -> JSONObject.NULL
+        is Instant -> value.toString()
+        is java.time.Duration -> value.toString()
+        is String, is Number, is Boolean -> value
+        is List<*> -> JSONArray().also { array -> value.forEach { array.put(jsonValue(it, depth + 1)) } }
+        else -> if (depth < 4) reflectObject(value, depth) else value.toString()
     }
 }

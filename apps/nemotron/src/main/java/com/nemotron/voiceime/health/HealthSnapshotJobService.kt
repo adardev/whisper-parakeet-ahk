@@ -3,6 +3,9 @@ package com.nemotron.voiceime.health
 import android.app.job.JobParameters
 import android.app.job.JobService
 import android.util.Log
+import com.samsung.android.sdk.health.data.permission.AccessType
+import com.samsung.android.sdk.health.data.permission.Permission
+import com.samsung.android.sdk.health.data.request.DataTypes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +36,14 @@ class HealthSnapshotJobService : JobService() {
                 val granted = manager.grantedPermissions()
                 if (granted.isEmpty()) {
                     Log.w(TAG, "Sync periódico omitido: Samsung Health sin permisos")
+                    return@launch
+                }
+                val required = setOf(
+                    Permission.of(DataTypes.EXERCISE, AccessType.READ),
+                    Permission.of(DataTypes.BODY_COMPOSITION, AccessType.READ)
+                )
+                if (!granted.containsAll(required)) {
+                    Log.w(TAG, "Sync periódico omitido: faltan permisos de ejercicio o peso")
                     return@launch
                 }
                 val end = Instant.now()
