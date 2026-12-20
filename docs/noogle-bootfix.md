@@ -47,11 +47,20 @@ Noogle package paths before considering recovery complete, and logs GMS, GSF,
 and Companion paths together.
 
 The corrected wrapper and main boot script were installed, then one controlled
-KernelSU Soft restart was requested. The wireless ADB service did not return
-on the previously announced port, so Package Manager's post-restart paths and
-the hook log remain unverified. Do not record this incident as repaired until
-all three `pm path` results point into their `*MG` directories and the bootfix
-log confirms them.
+KernelSU Soft restart was requested. After ADB returned, Package Manager
+reported GMS at `GmsCoreMG` version `0.3.17.252432`, GSF at
+`GoogleServicesFrameworkMG`, and Companion at `PhoneskyMG` version
+`0.3.17.40226`. Companion is intentionally hidden for user 0, so `pm path`
+does not list it; its package `codePath` confirms the mounted APK. The bootfix
+log recorded all three paths and the v4 GServices cache was archived with a
+verified backup before microG recreated schema v3.
+
+Samsung Device Care had also suspended GMS again because **microG Services**
+was off in **Maximum power saving → Essential apps**. It was enabled there;
+Package Manager changed to `suspended=false`. `RUN_IN_BACKGROUND` was set to
+`allow`, and `com.google.android.gms` was already present in the device-idle
+whitelist. The microG process was running after these changes. A log review
+showed no GMS fatal exception in the sampled recent entries.
 
 ## YouTube Music database issue
 

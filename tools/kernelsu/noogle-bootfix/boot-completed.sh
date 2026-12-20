@@ -5,7 +5,7 @@ BOOT_ID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 MARKER="$MODDIR/last_boot_id"
 EXPECTED=/product/priv-app/GmsCoreMG/GmsCoreMG.apk
 EXPECTED_GSF=/product/priv-app/GoogleServicesFrameworkMG/GoogleServicesFrameworkMG.apk
-EXPECTED_STORE=/product/priv-app/PhoneskyMG/PhoneskyMG.apk
+EXPECTED_STORE=/product/priv-app/PhoneskyMG
 
 [ -n "$BOOT_ID" ] || exit 0
 [ -f "$EXPECTED" ] || exit 0
@@ -13,7 +13,7 @@ EXPECTED_STORE=/product/priv-app/PhoneskyMG/PhoneskyMG.apk
 sleep 8
 GMS_PATH=$(pm path com.google.android.gms 2>/dev/null)
 GSF_PATH=$(pm path com.google.android.gsf 2>/dev/null)
-STORE_PATH=$(pm path com.android.vending 2>/dev/null)
+STORE_PATH=$(dumpsys package com.android.vending 2>/dev/null | sed -n 's/^[[:space:]]*codePath=//p' | head -n 1)
 printf '%s boot=%s gms=%s gsf=%s store=%s\n' "$(date '+%F %T')" "$BOOT_ID" "$GMS_PATH" "$GSF_PATH" "$STORE_PATH" >> "$LOG"
 case "$GMS_PATH|$GSF_PATH|$STORE_PATH" in
   *"$EXPECTED"*"$EXPECTED_GSF"*"$EXPECTED_STORE"*) sh "$MODDIR/repair-gservices.sh"; exit $? ;;
