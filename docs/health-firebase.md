@@ -271,3 +271,31 @@ it was removed from Sleeping apps and added to Never auto sleeping; its
 Samsung Health package does not currently resolve a launcher activity in the
 system app query. Do not claim Health/Firebase sync is fixed until that state
 is cleared and a real upload is observed.
+
+### Routine and per-set backup acceptance (20 Dec 2026)
+
+The required backup includes more than the workout total or body weight. For
+each completed routine it must preserve the ordered routine parent and child
+movements, each machine/exercise, every completed set, its reps and weight with
+unit, and the session date/time. Body-composition weight history must also be
+kept. A Firebase exercise-session count or a latest-weight value does not prove
+these details were saved.
+
+`SamsungHealthManager` currently reads the full public `EXERCISE` and
+`BODY_COMPOSITION` histories and recursively serializes the public SDK fields
+and `ExerciseSession` properties before `FirebaseHealthUploader` archives each
+record. That code is intended to retain nested session details, but it has not
+yet been verified against an actual completed weighted routine to confirm the
+ordered movement, every set, and each machine weight appear in the archived
+Firestore JSON. The public Health Data SDK read list also does not explicitly
+query Samsung Health's custom grouped-routine parent type. Keep this gap open
+until a decoded archive record contains those exact routine fields.
+
+On 20 Dec 2026, launching the exported health setup activity while Maximum
+Power Saving remained active produced `ResolvablePlatformException: 3000:
+Samsung Health is not installed`; Package Manager still showed
+`com.sec.android.app.shealth` suspended by `com.samsung.android.lool`. The
+Samsung Maximum app picker did not list Samsung Health even when searching
+`Health`. No Firebase upload occurred in this attempt. Do not report the
+routine/set/weight backup as verified until Samsung Health can be read and the
+resulting Firestore archive is decoded and checked against a real routine.
