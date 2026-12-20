@@ -24,6 +24,11 @@ enables the overlay as immutable. Android 11 and later default unconfigured
 overlays to disabled. The module has no boot scripts and does not restart
 Android components.
 
+The ZIP includes a small `system/.meta-overlayfs-marker`. This makes
+KernelSU's `meta-overlayfs` migration move the module's `product/` files into
+its ext4 content image; without it, the APK can exist in the module metadata
+directory while remaining absent from the mounted `/product` filesystem.
+
 ## Activation requirements
 
 ActivityTaskManager reads `config_recentsComponentName` during system startup;

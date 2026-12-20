@@ -28,6 +28,9 @@ Copy-Item "$PSScriptRoot/module.prop" "$module/module.prop" -Force
 $configDirectory = Join-Path $module 'product/overlay/config'
 New-Item -ItemType Directory -Force $configDirectory | Out-Null
 Copy-Item "$PSScriptRoot/overlay/config.xml" "$configDirectory/config.xml" -Force
+$systemDirectory = Join-Path $module 'system'
+New-Item -ItemType Directory -Force $systemDirectory | Out-Null
+Set-Content -LiteralPath (Join-Path $systemDirectory '.meta-overlayfs-marker') -Value 'meta-overlayfs migration marker for the product overlay' -NoNewline
 $zip = Join-Path $out 'OneUIQuickstep-KernelSU.zip'
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Compress-Archive -Path "$module/*" -DestinationPath $zip -Force

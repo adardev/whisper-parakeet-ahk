@@ -4,15 +4,19 @@ LOG=/data/local/tmp/nemotron-noogle-bootfix.log
 BOOT_ID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 MARKER="$MODDIR/last_boot_id"
 EXPECTED=/product/priv-app/GmsCoreMG/GmsCoreMG.apk
+EXPECTED_GSF=/product/priv-app/GoogleServicesFrameworkMG/GoogleServicesFrameworkMG.apk
+EXPECTED_STORE=/product/priv-app/PhoneskyMG/PhoneskyMG.apk
 
 [ -n "$BOOT_ID" ] || exit 0
 [ -f "$EXPECTED" ] || exit 0
 
 sleep 8
 GMS_PATH=$(pm path com.google.android.gms 2>/dev/null)
-printf '%s boot=%s gms=%s\n' "$(date '+%F %T')" "$BOOT_ID" "$GMS_PATH" >> "$LOG"
-case "$GMS_PATH" in
-  *"$EXPECTED"*) sh "$MODDIR/repair-gservices.sh"; exit $? ;;
+GSF_PATH=$(pm path com.google.android.gsf 2>/dev/null)
+STORE_PATH=$(pm path com.android.vending 2>/dev/null)
+printf '%s boot=%s gms=%s gsf=%s store=%s\n' "$(date '+%F %T')" "$BOOT_ID" "$GMS_PATH" "$GSF_PATH" "$STORE_PATH" >> "$LOG"
+case "$GMS_PATH|$GSF_PATH|$STORE_PATH" in
+  *"$EXPECTED"*"$EXPECTED_GSF"*"$EXPECTED_STORE"*) sh "$MODDIR/repair-gservices.sh"; exit $? ;;
 esac
 
 # Database recovery must run even after the one permitted soft restart.

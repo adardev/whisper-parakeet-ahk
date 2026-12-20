@@ -38,7 +38,7 @@ if ((Get-FileHash -LiteralPath $quickstepOverlay -Algorithm SHA256).Hash.ToLower
 }
 $quickstepConfig = Join-Path $module 'product\overlay\config\config.xml'
 if (-not (Test-Path -LiteralPath $quickstepConfig -PathType Leaf)) { throw 'OneUIQuickstep OverlayConfig file is missing.' }
-foreach ($name in @('boot-completed.sh','service.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','nemotron-root-actions.sh','hotinstall.sh','customize.sh')) {
+foreach ($name in @('boot-completed.sh','nemotron-boot-completed.sh','service.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','nemotron-root-actions.sh','hotinstall.sh','customize.sh')) {
     $path = Join-Path $module $name
     if (-not (Test-Path -LiteralPath $path)) { throw "Missing module file: $name" }
 }
@@ -51,7 +51,7 @@ $pendingZip = "$stage.zip"
 $previousZip = "$stage.previous.zip"
 New-Item -ItemType Directory -Path $stage | Out-Null
 try {
-    foreach ($name in @('module.prop','boot-completed.sh','service.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','nemotron-root-actions.sh','install-update.sh','customize.sh','hotinstall.sh')) {
+    foreach ($name in @('module.prop','boot-completed.sh','nemotron-boot-completed.sh','service.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','nemotron-root-actions.sh','install-update.sh','customize.sh','hotinstall.sh')) {
         Copy-Item -LiteralPath (Join-Path $module $name) -Destination $stage
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\settings-app-filter\control.sh') -Destination (Join-Path $stage 'settings-app-filter-control.sh')
@@ -65,7 +65,18 @@ try {
     $quickstepConfigStage = Join-Path $stage 'product\overlay\config'
     New-Item -ItemType Directory -Path $quickstepConfigStage -Force | Out-Null
     Copy-Item -LiteralPath $quickstepConfig -Destination (Join-Path $quickstepConfigStage 'config.xml')
+    # KernelSU's meta-overlayfs only migrates a module to its content image
+    # when the module has a system/ directory. Keep this marker so product/
+    # overlays are copied into /data/adb/metamodule/mnt/<module-id>/product.
+    $systemStage = Join-Path $stage 'system'
+    New-Item -ItemType Directory -Path $systemStage -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $module 'system\.meta-overlayfs-marker') -Destination $systemStage
     Copy-Item -LiteralPath (Join-Path $module 'core-package.sh') -Destination $stage
+    $noogleBootfixStage = Join-Path $stage 'components\noogle-bootfix'
+    New-Item -ItemType Directory -Path $noogleBootfixStage -Force | Out-Null
+    foreach ($name in @('boot-completed.sh','repair-gservices.sh','module.prop')) {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\noogle-bootfix\' + $name) -Destination (Join-Path $noogleBootfixStage $name)
+    }
     if ($CoreApk) {
         Copy-Item -LiteralPath (Join-Path $module 'action.sh') -Destination $stage
         Copy-Item -LiteralPath (Join-Path $module 'core-launcher.sh') -Destination $stage

@@ -33,6 +33,26 @@ temporary LKM root and a cold boot could remove the active root session. Check
 the log after the next planned reboot before treating cold-boot recovery as
 verified.
 
+### Incident on 2026-12-19
+
+After a KernelSU module update, the live Noogle overlay exposed
+`GmsCoreMG.apk`, but Package Manager still reported Google's old
+`/product/priv-app/GmsCore/GmsCore.apk` path. It also reported the stock
+Services Framework path and no installed Play Store companion. The Nemotron
+module's `boot-completed.sh` wrapper was calling
+`components/nemotron-noogle-bootfix/boot-completed.sh`, while the actual
+component directory was `components/noogle-bootfix`; therefore the recovery
+hook was skipped. The wrapper path is corrected. The hook now checks all three
+Noogle package paths before considering recovery complete, and logs GMS, GSF,
+and Companion paths together.
+
+The corrected wrapper and main boot script were installed, then one controlled
+KernelSU Soft restart was requested. The wireless ADB service did not return
+on the previously announced port, so Package Manager's post-restart paths and
+the hook log remain unverified. Do not record this incident as repaired until
+all three `pm path` results point into their `*MG` directories and the bootfix
+log confirms them.
+
 ## YouTube Music database issue
 
 YouTube Music 9.43.51 currently crashes when it queries microG's GServices
