@@ -385,7 +385,26 @@ object RootShellManager {
 
     fun stopSamsungAccessory(): Boolean = runRootAction(arrayOf("fit3-accessory-stop"), timeoutMs = 8_000L).success
 
-    fun startSamsungAccessory(): String? = runFit3Action(arrayOf("fit3-accessory-start"), "__NEMO_ROOT_FIT3_ACCESSORY__")
+    fun startSamsungAccessory(): String? {
+        if (!hasPermission()) return null
+        // Android rejects ordinary root-shell startservice here with
+        // "app is in background uid null". The foreground-service start path
+        // is accepted by this firmware and wakes the SAP provider for Plugin.
+        val result = RootAccessManager.runRoot(
+            arrayOf(
+                "am", "start-foreground-service", "--user", "0",
+                "-n", "com.samsung.accessory/.services.SAFrameworkService",
+                "-a", "com.samsung.accessory.api.ISAGenFrameworkManager"
+            ),
+            timeoutMs = 10_000L
+        )
+        if (!result.success || !result.detail.contains("Starting service:") ||
+            Regex("(?i)Error|Exception|Permission Denial").containsMatchIn(result.detail)) {
+            Log.e(TAG, "Samsung Accessory service did not start: ${result.detail.take(240)}")
+            return null
+        }
+        return result.detail
+    }
 
     private fun runFit3Action(args: Array<String>, marker: String): String? {
         if (!hasPermission()) return null

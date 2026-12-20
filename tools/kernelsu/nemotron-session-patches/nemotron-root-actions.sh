@@ -337,7 +337,11 @@ case "$action" in
         out=$(pm install-existing --user 0 "$pkg" 2>&1) || exit 1
         ;;
     esac
-    pm unsuspend --user 0 "$pkg" >/dev/null 2>&1 || exit 1
+    # pm unsuspend is unnecessary for ordinary dependencies and can stall
+    # Samsung's package manager when the package was never suspended.
+    case "$state" in
+      *suspended=true*) pm unsuspend --user 0 "$pkg" >/dev/null 2>&1 || exit 1 ;;
+    esac
     out=$(pm enable --user 0 "$pkg" 2>&1) || exit 1
     state=$(dumpsys package "$pkg" 2>/dev/null | sed -n '/^[[:space:]]*User 0:/p')
     case "$state" in *installed=true*suspended=false*enabled=1*|*installed=true*suspended=false*enabled=0*) printf '__NEMO_ROOT_PACKAGE_ENABLED__%s|1\n' "$pkg";; *) exit 1;; esac

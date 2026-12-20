@@ -301,24 +301,35 @@ class Fit3TileService : AppFreezeTileService() {
                         targetPackage
                     ) + if (SMART_FIT_PACKAGE in packageStates) listOf(SMART_FIT_PACKAGE) else emptyList()
                     for (pkg in packagesToRestore) {
-                        if ((pkg in hiddenPackages || pkg in disabledPackages) && !RootShellManager.unhideApp(pkg)) {
+                        val state = packageStates[pkg]
+                        if (state == null) {
+                            Log.e(TAG, "No se pudo leer el estado de $pkg para conectar Fit3")
+                            return@Thread
+                        }
+                        val needsUnhide = pkg in hiddenPackages || pkg in disabledPackages
+                        if (needsUnhide && !RootShellManager.unhideApp(pkg)) {
                             Log.e(TAG, "No se pudo habilitar $pkg para conectar Fit3")
                             return@Thread
                         }
-                        if (!RootShellManager.ensurePackageEnabled(pkg)) {
-                            if (pkg == targetPackage) {
-                                Log.w(TAG, "Samsung Health sigue suspendido por Device Care; se continúa la conexión Bluetooth")
-                                showMessage("Fit3 se conectará; Samsung Health sigue pausado y la subida queda pendiente")
-                                continue
-                            }
-                            if (pkg == SMART_FIT_PACKAGE) {
-                                Log.w(TAG, "Smart Fit sigue suspendida por Device Care; se continúa la conexión Bluetooth")
-                                continue
-                            }
+                        // Device Care owns Samsung Health's active suspension
+                        // in Maximum Power Saving; package-enable cannot clear
+                        // another package's suspension and can block PM calls.
+                        if (pkg == targetPackage && state.suspended) {
+                            Log.w(TAG, "Samsung Health sigue suspendido por Device Care; se continúa la conexión Bluetooth")
+                            showMessage("Fit3 se conectará; Samsung Health sigue pausado y la subida queda pendiente")
+                            continue
+                        }
+                        if (pkg == SMART_FIT_PACKAGE && state.suspended) {
+                            Log.w(TAG, "Smart Fit sigue suspendida por Device Care; se continúa la conexión Bluetooth")
+                            continue
+                        }
+                        val needsEnable = !state.installed || (state.disabled && !needsUnhide) || state.suspended
+                        if (needsEnable && !RootShellManager.ensurePackageEnabled(pkg)) {
                             Log.e(TAG, "No se pudo dejar habilitado $pkg para conectar Fit3")
                             return@Thread
                         }
-                        if (!RootShellManager.unstopApp(pkg)) {
+                        val needsUnstop = state.stopped == true || needsUnhide
+                        if (needsUnstop && !RootShellManager.unstopApp(pkg)) {
                             if (pkg == targetPackage) {
                                 Log.w(TAG, "No se pudo quitar force-stop de Samsung Health; se continúa la conexión Bluetooth")
                                 continue
@@ -331,7 +342,7 @@ class Fit3TileService : AppFreezeTileService() {
                             return@Thread
                         }
                     }
-                    if (RootShellManager.ensurePackageEnabled(targetPackage) &&
+                    if (packageStates[targetPackage]?.suspended != true &&
                         !RootShellManager.ensureHealthConnectPermissions(targetPackage)) {
                         Log.e(TAG, "No se pudieron restaurar todos los permisos de Health Connect al activar Fit3")
                     }
@@ -342,6 +353,17 @@ class Fit3TileService : AppFreezeTileService() {
                             Log.e(TAG, "Bluetooth no quedó encendido; no se solicita conexión")
                             return@Thread
                         }
+                    }
+                    // Package unstop does not start Samsung Accessory's SAP
+                    // service. Without that service HostManager can dispatch
+                    // a connect request while no GATT client is ready, leaving
+                    // Bluetooth to time out and the tile to report failure.
+                    val accessory = RootShellManager.startSamsungAccessory()
+                    Log.i(TAG, "Arranque explícito de Samsung Accessory antes de conectar: $accessory")
+                    if (accessory == null) {
+                        disableBluetoothWhenIdle("Samsung Accessory service could not start")
+                        showMessage("No se pudo iniciar Samsung Accessory para conectar Fit3")
+                        return@Thread
                     }
                     if (!startFit3Connection()) {
                         disableBluetoothWhenIdle("Samsung Fit3 capability request was rejected")
