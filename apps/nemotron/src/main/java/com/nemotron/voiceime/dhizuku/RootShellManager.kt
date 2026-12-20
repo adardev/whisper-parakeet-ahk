@@ -1,6 +1,7 @@
 package com.nemotron.voiceime.dhizuku
 
 import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
 import com.nemotron.voiceime.data.AutoFreezeBatteryPolicy
@@ -385,25 +386,27 @@ object RootShellManager {
 
     fun stopSamsungAccessory(): Boolean = runRootAction(arrayOf("fit3-accessory-stop"), timeoutMs = 8_000L).success
 
-    fun startSamsungAccessory(): String? {
-        if (!hasPermission()) return null
-        // Android rejects ordinary root-shell startservice here with
-        // "app is in background uid null". The foreground-service start path
-        // is accepted by this firmware and wakes the SAP provider for Plugin.
-        val result = RootAccessManager.runRoot(
-            arrayOf(
-                "am", "start-foreground-service", "--user", "0",
-                "-n", "com.samsung.accessory/.services.SAFrameworkService",
-                "-a", "com.samsung.accessory.api.ISAGenFrameworkManager"
-            ),
-            timeoutMs = 10_000L
+    fun startSamsungAccessory(context: Context): String? = try {
+        // SAFrameworkService is a normal bound service, not a foreground
+        // service. Starting it through root's am start-foreground-service
+        // makes Android report an ANR after 30 seconds because Samsung never
+        // calls Service.startForeground(). The Fit3 tile itself is foreground
+        // for this user action, so start SAP as a regular service from Core.
+        val component = context.startService(
+            Intent()
+                .setClassName("com.samsung.accessory", "com.samsung.accessory.services.SAFrameworkService")
+                .setAction("com.samsung.accessory.api.ISAGenFrameworkManager")
         )
-        if (!result.success || !result.detail.contains("Starting service:") ||
-            Regex("(?i)Error|Exception|Permission Denial").containsMatchIn(result.detail)) {
-            Log.e(TAG, "Samsung Accessory service did not start: ${result.detail.take(240)}")
-            return null
+        if (component == null) {
+            Log.e(TAG, "Samsung Accessory returned no component from startService")
+            null
+        } else {
+            Log.i(TAG, "Samsung Accessory service started from foreground tile: $component")
+            component.flattenToShortString()
         }
-        return result.detail
+    } catch (t: Throwable) {
+        Log.e(TAG, "Samsung Accessory service did not start", t)
+        null
     }
 
     private fun runFit3Action(args: Array<String>, marker: String): String? {

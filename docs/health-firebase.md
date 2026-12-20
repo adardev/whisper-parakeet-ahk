@@ -299,3 +299,16 @@ Samsung Maximum app picker did not list Samsung Health even when searching
 `Health`. No Firebase upload occurred in this attempt. Do not report the
 routine/set/weight backup as verified until Samsung Health can be read and the
 resulting Firestore archive is decoded and checked against a real routine.
+
+### Samsung Accessory ANR fix (20 Dec 2026)
+
+The 17:02 ANR trace identified the trigger: `SAFrameworkService` was started
+with `am start-foreground-service`, but Samsung Accessory never called
+`Service.startForeground()` (`startForegroundCount=0`), so Android reported
+`Context.startForegroundService() did not then call Service.startForeground()`
+after 30 seconds. Nemotron now starts this SAP service with `Context.startService`
+from the foreground Fit3 tile operation. The new debug APK compiled and
+installed on the A54. After stopping and allowing Fit3 Plugin to restore SAP,
+`SAFrameworkService` was bound by `com.samsung.wearable.fit3plugin`; no new
+Samsung Accessory ANR appeared in the captured log or exit history. This
+removes the known ANR trigger from Nemotron's tile and handoff start paths.

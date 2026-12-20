@@ -363,34 +363,38 @@ case "$action" in
   health-connect-grants)
     [ "$#" -eq 1 ] && valid_package "$1" || exit 2
     pkg=$1
-    dump=$(dumpsys package "$pkg" 2>/dev/null) || exit 1
-    requested=$(printf '%s\n' "$dump" | awk '
+    requested=$(dumpsys package "$pkg" 2>/dev/null | awk '
       /^[[:space:]]*requested permissions:[[:space:]]*$/ { section=1; next }
       section && /^[[:space:]]*[A-Za-z0-9_.-]+ permissions:[[:space:]]*$/ { exit }
       section { gsub(/^[[:space:]]+|[[:space:]]+$/, ""); if ($0 ~ /^android\.permission\.health\.[A-Z0-9_]+$/) print }
     ')
     [ -n "$requested" ] || { echo health_permissions_not_declared; exit 1; }
+    runtime=$(dumpsys package "$pkg" 2>/dev/null | awk '
+      /^[[:space:]]*runtime permissions:[[:space:]]*$/ { section=1; next }
+      section && /^[[:space:]]*[A-Za-z0-9_.-]+ permissions:[[:space:]]*$/ { exit }
+      section { print }
+    ')
     missing=''
     for permission in $requested; do
       case "$permission" in android.permission.health.[A-Z0-9_]*) ;; *) exit 2;; esac
-      if ! printf '%s\n' "$dump" | awk -v permission="$permission" '
-        /^[[:space:]]*runtime permissions:[[:space:]]*$/ { section=1; next }
-        section && /^[[:space:]]*[A-Za-z0-9_.-]+ permissions:[[:space:]]*$/ { exit }
-        section && index($0, permission ":") == 1 && /granted=true/ { found=1 }
+      if ! printf '%s\n' "$runtime" | awk -v permission="$permission" '
+        index($0, permission ":") == 1 && /granted=true/ { found=1 }
         END { exit(found ? 0 : 1) }
       '; then
         pm grant --user 0 "$pkg" "$permission" >/dev/null 2>&1 || true
         missing="$missing $permission"
       fi
     done
-    after=$(dumpsys package "$pkg" 2>/dev/null) || exit 1
+    after=$(dumpsys package "$pkg" 2>/dev/null | awk '
+      /^[[:space:]]*runtime permissions:[[:space:]]*$/ { section=1; next }
+      section && /^[[:space:]]*[A-Za-z0-9_.-]+ permissions:[[:space:]]*$/ { exit }
+      section { print }
+    ')
     requested_count=$(printf '%s\n' "$requested" | wc -l | tr -d ' ')
     granted_count=0
     for permission in $requested; do
       if printf '%s\n' "$after" | awk -v permission="$permission" '
-        /^[[:space:]]*runtime permissions:[[:space:]]*$/ { section=1; next }
-        section && /^[[:space:]]*[A-Za-z0-9_.-]+ permissions:[[:space:]]*$/ { exit }
-        section && index($0, permission ":") == 1 && /granted=true/ { found=1 }
+        index($0, permission ":") == 1 && /granted=true/ { found=1 }
         END { exit(found ? 0 : 1) }
       '; then granted_count=$((granted_count+1)); fi
     done

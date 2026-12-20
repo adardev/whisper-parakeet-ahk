@@ -66,8 +66,8 @@ internal object SamsungFit3Handoff {
         if (accessoryPending) {
             val enabled = RootShellManager.unhideApp(ACCESSORY) && RootShellManager.unstopApp(ACCESSORY)
             if (enabled) {
-                val result = RootShellManager.startSamsungAccessory()
-                if (result?.contains("Starting service:") == true && !result.contains("Error", true)) {
+                val result = RootShellManager.startSamsungAccessory(context)
+                if (result != null) {
                     preferences.edit().remove(RESTORE_ACCESSORY).commit()
                     Log.i(TAG, "Samsung Accessory restaurado y servicio iniciado")
                 } else {
