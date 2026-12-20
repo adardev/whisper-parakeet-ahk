@@ -31,6 +31,44 @@ from mirrored metadata, while preserving track data and album art.
 Android Auto may cache its available media sources. After installation, refresh
 the media source list from Android Auto while parked if Nemotron does not appear.
 
+## Android Auto next/previous controls not reaching Salt Player (23 Nov 2026)
+
+The A54 reproduced a failure where the car process received and logged repeated
+`KEYCODE_MEDIA_NEXT` events, but Salt Player stayed on the same track. Android's
+media-session stack selected Salt Player, and sending one system media-next event
+from the phone advanced its queue, confirming Salt's session and callback worked.
+The missing step was that Nemotron's `CarMediaBrowserService` was not started or
+bound by Android Auto. Starting that existing service from the root shell made
+Android Auto bind to it; the proxy session mirrored Salt and the steering-wheel
+next command advanced the track.
+
+Nemotron Core now starts `CarMediaBrowserService` after it confirms both media
+notification listeners are enabled, in the same Android Auto tile/car-connection
+preparation path. The service publishes the single proxy session before
+Gearhead discovers media sources. When the Android Auto tile is turned off, Core
+disables its media listener and requests that the browser service stop. If
+Gearhead still holds a binding, Android keeps the service alive until that
+binding is released. This avoids a persistent always-on media session when the
+tile is off.
+
+Validation on the A54: Android Auto bound the service, `CarMediaBridge` appeared
+in `dumpsys media_session` mirroring Salt Player, and “next” advanced the song.
+The app lifecycle change is built into Core 1.7.1 so it repeats on tile
+activation and car connection; it does not require a phone reboot. The Android
+Auto notification listener is checked and logged separately: its state must not
+block starting the media browser when Nemotron's own session listener is ready.
+The first 1.7 build incorrectly required Android Auto's optional notification
+listener to be reported enabled before starting the browser. On this A54 that
+listener reported disabled while Nemotron's media listener was enabled, so the
+new automatic start did not run. 1.7.1 gates browser startup only on the media
+listener and the successful root start command.
+
+Core 1.7.1 is installed on the A54. Its live manual bridge test passed. A tile
+off/on attempt briefly froze Android Auto during verification; Gearhead was
+restored visible, enabled, and unstopped, both listeners were reallowed, and the
+browser service was restarted. A fresh car reconnection is still needed to verify
+the new automatic start/stop path end to end. The phone was not rebooted.
+
 ## A54 fixes (21 Nov 2026)
 
 The tile setup now reports media readiness only when both

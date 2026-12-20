@@ -105,12 +105,17 @@ object AutoAndroidAuto {
         // check reported success even when `cmd notification allow_listener`
         // returned an error or Android left the listener disabled, which made
         // the car source appear connected while it could not see media sessions.
-        val success = result.success && fields?.size == 4 &&
-            fields[0] == "0" && fields[1] == "0" && fields[2] == "1" && fields[3] == "1"
-        Log.i(TAG, "Android Auto tile media setup success=$success aaCmd=${fields?.getOrNull(0)} bridgeCmd=${fields?.getOrNull(1)} aaListener=${fields?.getOrNull(2)} bridge=${fields?.getOrNull(3)} elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms")
-        // Listener denial is logged, but must not undo the successful package
-        // unhide/unstop or make the tile report itself as off.
-        return success
+        val commandsSucceeded = result.success && fields?.size == 4 &&
+            fields[0] == "0" && fields[1] == "0"
+        val bridgeListenerReady = commandsSucceeded && fields?.getOrNull(3) == "1"
+        // Android Auto's separate notification listener is not required for
+        // routing player transport controls. Do not let its state suppress the
+        // media browser session that exposes and forwards those controls.
+        val browserStarted = bridgeListenerReady && setCarMediaBrowserService(ctx, enabled = true)
+        Log.i(TAG, "Android Auto media ready=$browserStarted aaCmd=${fields?.getOrNull(0)} bridgeCmd=${fields?.getOrNull(1)} aaListener=${fields?.getOrNull(2)} bridge=${fields?.getOrNull(3)} browserStarted=$browserStarted elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms")
+        // A denial of Android Auto's optional notification listener is logged,
+        // but must not block media control setup or change the tile state.
+        return browserStarted
     }
 
     /** Enables the Salt session proxy only while the Android Auto tile is enabled. */
@@ -132,6 +137,25 @@ object AutoAndroidAuto {
             ?.removePrefix("__NEMO_BRIDGE__")
             ?.split('|')
         val registered = fields?.getOrNull(1) == if (enabled) "1" else "0"
-        Log.i(TAG, "Salt media bridge enabled=${enabled && result.success && fields?.getOrNull(0) == "0" && registered} elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms")
+        val browserReady = setCarMediaBrowserService(ctx, enabled)
+        Log.i(TAG, "Salt media bridge enabled=${result.success && fields?.getOrNull(0) == "0" && registered && browserReady} browserReady=$browserReady elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms")
+    }
+
+    /** Start the proxy session before Android Auto's car process discovers media sources. */
+    private fun setCarMediaBrowserService(ctx: Context, enabled: Boolean): Boolean {
+        val component = "${ctx.packageName}/com.nemotron.voiceime.car.CarMediaBrowserService"
+        val operation = if (enabled) "startservice" else "stopservice"
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        val script = """
+            am $operation --user 0 -n '$component' >/dev/null 2>&1; rc=${'$'}?
+            printf '__NEMO_CAR_BROWSER__%s\n' ${'$'}rc
+        """.trimIndent()
+        val result = RootAccessManager.runRoot(arrayOf("sh", "-c", script), timeoutMs = 8_000L)
+        val rc = result.detail.lineSequence()
+            .firstOrNull { it.startsWith("__NEMO_CAR_BROWSER__") }
+            ?.removePrefix("__NEMO_CAR_BROWSER__")
+        val ok = result.success && rc == "0"
+        Log.i(TAG, "Car media browser ${if (enabled) "started" else "stopped"}=$ok rc=$rc elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms")
+        return ok
     }
 }
