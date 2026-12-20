@@ -84,7 +84,17 @@ class AutoFreezeScreenReceiver : BroadcastReceiver() {
             }
             val apps = SecureStore.getAutoFreezeApps(ctx).toList()
             if (apps.isEmpty()) return@Thread
-            val remaining = tryUnfreeze(apps)
+            val unfreezeRemaining = tryUnfreeze(apps)
+            val savedPolicies = SecureStore.getAutoFreezeBatteryPolicies(ctx)
+                .filterKeys { it in apps && it !in unfreezeRemaining }
+            val failedPolicyRestore = RootShellManager.restoreAutoFreezeBatteryPolicies(savedPolicies)
+            val restoredPolicies = savedPolicies.keys - failedPolicyRestore
+            val snapshotsRemoved = SecureStore.removeAutoFreezeBatteryPolicies(ctx, restoredPolicies)
+            if (!snapshotsRemoved) {
+                Log.w(TAG, "Could not clear restored background-policy snapshots; they will be retried")
+            }
+            val remaining = unfreezeRemaining + failedPolicyRestore +
+                if (snapshotsRemoved) emptySet() else restoredPolicies
             Log.i(TAG, "Wake unfreeze completed in ${SystemClock.elapsedRealtime() - startedAt}ms; remaining=$remaining")
             handler.post {
                 if (remaining.isEmpty()) {
@@ -175,6 +185,13 @@ class AutoFreezeScreenReceiver : BroadcastReceiver() {
             if (CarDetector.isCarConnected()) {
                 Log.d(TAG, "Coche conectado: se omite el auto-freeze")
                 return@Thread
+            }
+            if (apps.isNotEmpty()) {
+                val policies = RootShellManager.snapshotAutoFreezeBatteryPolicies(apps)
+                if (policies == null || !SecureStore.saveAutoFreezeBatteryPolicies(ctx, policies)) {
+                    Log.w(TAG, "Auto-freeze skipped: could not durably save the apps' background battery policies")
+                    return@Thread
+                }
             }
             if (services.isNotEmpty()) RootShellManager.stopServices(services)
             for (pkg in apps) RootShellManager.hideApp(pkg)

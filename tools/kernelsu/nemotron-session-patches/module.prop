@@ -1,6 +1,6 @@
 id=nemotron-session-patches
 name=Nemotron Session Patches
-version=1.9.5
-versionCode=15
+version=1.10.2
+versionCode=22
 author=Nemotron
-description=Boot-persistent root patches for Samsung Phone, Home, keyboard, Settings, Android Auto, Waze, and SystemUI; no system overlay.
+description=Boot-persistent root patches and system-action backends for Nemotron; no system overlay.

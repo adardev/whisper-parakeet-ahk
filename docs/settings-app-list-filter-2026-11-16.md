@@ -132,8 +132,8 @@ El build debe realizarse desde el APK original que pase la validación de SHA-25
   `hidden=true`.
 - La ruta original conservó SHA-256
   `d2708e14c50e8ec7f142774dfb000bebda1e94bdf4f209c8323746882155a93a`.
-- El candidato activo en esta sesión informó SHA-256
-  `afcc203b80e8278c7000a17cd0651e37ba3b96aa9673d11fafeaee28b8137d6f`.
+- El candidato v2 con el bloqueo de DNS privado informa SHA-256
+  `61274055d41821998cb6e1a840d7d31a63bf6290a7e842bdd532c98d0a9c3f12`.
 - Ajustes abrió la lista sin crash; el hash del APK visible desde Zygote
   coincidió con el candidato.
 
@@ -145,6 +145,37 @@ El build debe realizarse desde el APK original que pase la validación de SHA-25
   reconstrucción local del APK candidato.
 - `tools/kernelsu/settings-app-filter/control.sh`: activación, estado y
   reversión del montaje temporal.
+- `tools/kernelsu/settings-app-filter/patch-private-dns-lock.ps1`: marca el
+  controlador de DNS privado como no disponible; Ajustes no muestra su fila.
+
+## Bloqueo de DNS privado en Ajustes — 7 dic 2026
+
+Se reconstruyó SecSettings desde el APK stock cuyo SHA-256 coincide con el
+instalado (`d2708e14c50e8ec7f142774dfb000bebda1e94bdf4f209c8323746882155a93a`).
+El candidato conserva el filtro existente de la lista de aplicaciones y añade
+un cambio en `com.android.settings.network.PrivateDnsPreferenceController`:
+`getAvailabilityStatus()` devuelve `UNSUPPORTED_ON_DEVICE` (3). Esto oculta la
+fila de DNS privado en la pantalla de conexiones. No cambia el hostname actual
+`b1ed39.dns.nextdns.io`.
+
+KernelSU monta el APK en el namespace de Zygote mediante el mismo controlador
+que ya usa el filtro de Settings. `boot-completed.sh` prepara y activa el mismo
+candidato tras cada reinicio; `hotinstall.sh` permite reactivarlo sin reiniciar.
+No se instala el APK firmado de prueba como actualización del paquete.
+
+La corrección de DNS también quedó bajo KernelSU: `dns-enforcer.sh` fija el
+hostname al completar el arranque y durante `hotinstall.sh`. Se retiró el
+observador de DNS de Nemotron Core; el módulo root es ahora quien fija la
+configuración. La pantalla de Nemotron informa el hostname protegido.
+
+Para revertirlo sin afectar el APK original, ejecutar como root:
+
+```sh
+sh /data/adb/modules/nemotron-session-patches/settings-app-filter-control.sh disable
+```
+
+El controlador verifica los hashes antes de montar y desmonta la copia de
+Zygote al desactivar. El archivo original de sistema permanece intacto.
 
 El APK original propietario de Samsung no se guarda en el repositorio. El
 candidato final firmado para esta sesión está respaldado en

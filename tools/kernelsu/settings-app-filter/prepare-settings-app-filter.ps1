@@ -37,6 +37,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not decode the stock Settings APK.' }
     & (Join-Path $PSScriptRoot 'patch-settings-app-list.ps1') -DecodedRoot $decoded
     if ($LASTEXITCODE -ne 0) { throw 'Could not patch the installed-app list.' }
+    & (Join-Path $PSScriptRoot 'patch-private-dns-lock.ps1') -DecodedRoot $decoded
+    if ($LASTEXITCODE -ne 0) { throw 'Could not hide the Private DNS preference.' }
 
     & $JavaExe -Xmx6g -jar $ApktoolJar b $decoded --jobs 2 -o $unsigned
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $unsigned)) { throw 'Could not rebuild SecSettings.' }

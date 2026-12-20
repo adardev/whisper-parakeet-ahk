@@ -3,6 +3,7 @@ package com.nemotron.voiceime.dhizuku
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.nemotron.voiceime.data.AutoFreezeBatteryPolicy
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.PrintWriter
@@ -19,6 +20,8 @@ object RootShellManager {
     data class PackageToggleResult(val frozen: Boolean, val states: Map<String, PackageState>)
 
     private const val TAG = "RootShellManager"
+    private const val ROOT_ACTIONS_PATH = "/data/adb/modules/nemotron-session-patches/nemotron-root-actions.sh"
+    private val APP_OP_MODES = setOf("allow", "ignore", "default", "foreground", "errored", "ask")
     // Capture waits run only for explicit root operations. Backing off here
     // avoids waking the Core worker 100 times a second while dumpsys/Package
     // Manager is still producing output.
@@ -29,9 +32,11 @@ object RootShellManager {
     private var shellErr: BufferedReader? = null
     private var shellUsesRoot = false
     private val shellLock = Any()
-    private const val ASSISTANT_ROLE = "android.app.role.ASSISTANT"
     private const val GEMINI_PACKAGE = "com.google.android.googlequicksearchbox"
     private const val TOOTSIE_PACKAGE = "com.adarbot.app"
+
+    private fun runRootAction(args: Array<String>, timeoutMs: Long = 10_000L): RootAccessManager.Result =
+        RootAccessManager.runRoot(arrayOf("sh", ROOT_ACTIONS_PATH) + args, timeoutMs)
 
     fun isAvailable(): Boolean = RootAccessManager.hasRootAccess()
 
@@ -236,15 +241,16 @@ object RootShellManager {
         if (!hasTilePermission()) return false
         if (!PACKAGE_NAME.matches(packageName)) return false
         val imeState = rememberEnabledInputMethods(packageName)
-        val out = execTileCommand(arrayOf("pm", "hide", "--user", "0", packageName)) ?: return false
-        val hidden = out.contains("new hidden state: true", ignoreCase = true) && isAppHidden(packageName)
+        val result = runRootAction(arrayOf("package-hide", packageName), timeoutMs = 8_000L)
+        if (!result.success) return false
+        val hidden = result.detail.contains("__NEMO_ROOT_PACKAGE_HIDDEN__$packageName|1") && isAppHidden(packageName)
         if (hidden && imeState != null) {
             Thread.sleep(250L)
             val fallback = execShellFresh(arrayOf("settings", "get", "secure", "default_input_method"))
                 ?.trim().orEmpty()
             RootAccessManager.saveHiddenImeState(packageName, imeState.copy(defaultAfterHide = fallback))
         }
-        Log.d(TAG, "pm hide $packageName → $out (confirmed=$hidden)")
+        Log.d(TAG, "KernelSU module hide $packageName → ${result.detail} (confirmed=$hidden)")
         return hidden
     }
 
@@ -253,33 +259,27 @@ object RootShellManager {
         if (!PACKAGE_NAME.matches(packageName)) return false
         val initialState = getPackageStates(listOf(packageName))?.get(packageName) ?: return false
         val wasHidden = initialState.hidden
-        val out = if (wasHidden) {
-            execTileCommand(arrayOf("pm", "unhide", "--user", "0", packageName)) ?: return false
-        } else {
-            "already visible"
-        }
-        val unhidden = !wasHidden ||
-            (out.contains("new hidden state: false", ignoreCase = true) && !isAppHidden(packageName))
-        // `pm enable` can trigger Samsung package-policy work even for an
-        // already-enabled app. Only issue it when the pre-unhide snapshot says
-        // the package was disabled.
-        val enabled = unhidden && (!initialState.disabled || ensurePackageEnabled(packageName))
+        val result = runRootAction(
+            arrayOf("package-unhide", packageName, if (wasHidden) "1" else "0", if (initialState.disabled) "1" else "0"),
+            timeoutMs = 8_000L
+        )
+        val commandConfirmed = result.success &&
+            result.detail.contains("__NEMO_ROOT_PACKAGE_UNHIDDEN__$packageName|1")
+        val unhidden = commandConfirmed && !isAppHidden(packageName)
+        val enabled = unhidden
         val enabledConfirmed = enabled && getPackageStates(listOf(packageName))
             ?.get(packageName)?.disabled == false
         val inputMethodRestored = enabled && restoreInputMethodState(packageName)
-        Log.d(TAG, "pm unhide $packageName → $out (visible=$unhidden enabled=$enabledConfirmed ime=$inputMethodRestored)")
+        Log.d(TAG, "KernelSU module unhide $packageName → ${result.detail} (visible=$unhidden enabled=$enabledConfirmed ime=$inputMethodRestored)")
         return unhidden && enabledConfirmed && inputMethodRestored
     }
 
     /** Ensure a Fit3 dependency left disabled by an older build is usable on the tile's on path. */
     fun ensurePackageEnabled(packageName: String): Boolean {
         if (!hasPermission() || !PACKAGE_NAME.matches(packageName)) return false
-        val output = execShellFresh(arrayOf("pm", "enable", "--user", "0", packageName)) ?: return false
-        val dump = execShellFresh(arrayOf("dumpsys", "package", packageName), timeoutMs = 8_000L)
-            ?: return false
-        val userState = Regex("(?m)^\\s*User 0:.*$").find(dump)?.value.orEmpty()
-        val enabled = userState.contains("enabled=1") || userState.contains("enabled=0")
-        Log.i(TAG, "pm enable $packageName → $output (confirmed=$enabled)")
+        val result = runRootAction(arrayOf("package-enable", packageName), timeoutMs = 8_000L)
+        val enabled = result.success && result.detail.contains("__NEMO_ROOT_PACKAGE_ENABLED__$packageName|1")
+        Log.i(TAG, "KernelSU module enable $packageName → ${result.detail} (confirmed=$enabled)")
         return enabled
     }
 
@@ -334,20 +334,10 @@ object RootShellManager {
     /** Clears ActivityManager's force-stop bit so system broadcasts can wake a package again. */
     fun unstopApp(packageName: String): Boolean {
         if (!hasTilePermission()) return false
-        // Use a fresh process: the persistent KernelSU shell can retain stale
-        // output after long-running tile actions, making a successful unstop
-        // look like a failure (or vice versa).
-        val out = execTileCommand(
-            arrayOf("pm", "unstop", "--user", "0", packageName), timeoutMs = 5_000L
-        ) ?: return false
-        val status = execTileCommand(
-            arrayOf("dumpsys", "package", packageName), timeoutMs = 5_000L
-        ).orEmpty()
-        val userState = Regex("(?m)^\\s*User 0:.*$")
-            .find(status)?.value.orEmpty()
-        val confirmed = out.contains("new stopped state: false", ignoreCase = true) ||
-            (userState.isNotEmpty() && userState.contains("stopped=false", ignoreCase = true))
-        Log.d(TAG, "pm unstop $packageName → $out; $userState; confirmed=$confirmed")
+        if (!PACKAGE_NAME.matches(packageName)) return false
+        val result = runRootAction(arrayOf("package-unstop", packageName), timeoutMs = 5_000L)
+        val confirmed = result.success && result.detail.contains("__NEMO_ROOT_PACKAGE_UNSTOPPED__$packageName|1")
+        Log.d(TAG, "KernelSU module unstop $packageName → ${result.detail}; confirmed=$confirmed")
         return confirmed
     }
 
@@ -358,42 +348,51 @@ object RootShellManager {
      * enabled now; the grants are only repaired if Android reports them absent.
      */
     fun ensureHealthConnectPermissions(packageName: String): Boolean {
-        if (!hasPermission()) return false
-        val dump = execShellFresh(arrayOf("dumpsys", "package", packageName), timeoutMs = 12_000L)
-            ?: return false
-        val requested = linkedSetOf<String>()
-        var inRequestedPermissions = false
-        for (line in dump.lineSequence()) {
-            val trimmed = line.trim()
-            if (trimmed == "requested permissions:") {
-                inRequestedPermissions = true
-                continue
-            }
-            if (inRequestedPermissions && trimmed.endsWith("permissions:")) break
-            if (inRequestedPermissions && HEALTH_PERMISSION.matches(trimmed)) requested += trimmed
-        }
-        if (requested.isEmpty()) {
-            Log.w(TAG, "No se encontraron permisos Health Connect declarados por $packageName")
+        if (!hasPermission() || !PACKAGE_NAME.matches(packageName)) return false
+        val result = runRootAction(arrayOf("health-connect-grants", packageName), timeoutMs = 20_000L)
+        val marker = result.detail.lineSequence()
+            .firstOrNull { it.startsWith("__NEMO_ROOT_HEALTH_GRANTS__") }
+        val fields = marker?.removePrefix("__NEMO_ROOT_HEALTH_GRANTS__")?.split('|', limit = 3)
+        val requested = fields?.getOrNull(0)?.toIntOrNull() ?: 0
+        val granted = fields?.getOrNull(1)?.toIntOrNull() ?: 0
+        if (!result.success || requested == 0 || requested != granted) {
+            Log.w(TAG, "Health Connect $packageName: $granted/$requested permisos concedidos; ${result.detail.take(240)}")
             return false
         }
-
-        val before = grantedHealthPermissions(dump)
-        val missing = requested - before
-        for (permission in missing) {
-            execShellFresh(arrayOf("pm", "grant", "--user", "0", packageName, permission), timeoutMs = 5_000L)
-        }
-
-        val afterDump = execShellFresh(arrayOf("dumpsys", "package", packageName), timeoutMs = 12_000L)
-            ?: return false
-        val after = grantedHealthPermissions(afterDump)
-        val complete = requested.all { it in after }
-        Log.i(TAG, "Health Connect $packageName: ${after.intersect(requested).size}/${requested.size} permisos concedidos; corregidos=${missing.size}")
-        if (!complete) return false
+        Log.i(TAG, "Health Connect $packageName: $granted/$requested permisos concedidos por KernelSU")
 
         // pm grant itself is silent. If Health Connect's permission page was
         // already left in front by an earlier/manual flow, dismiss it only
         // after the grants above have been verified, never before.
         return closeHealthConnectPermissionActivityIfForeground()
+    }
+
+    /** Samsung Fit3 receivers/services require privileged starts; Bluetooth state stays in Android. */
+    fun requestFit3Capability(): String? = runFit3Action(arrayOf("fit3-capability"), "__NEMO_ROOT_FIT3_CAPABILITY__")
+
+    fun requestFit3Link(connect: Boolean, address: String, callerPackage: String): String? {
+        if (!Regex("(?i)^[0-9a-f]{2}(:[0-9a-f]{2}){5}$").matches(address) ||
+            !PACKAGE_NAME.matches(callerPackage)) return null
+        return runFit3Action(
+            arrayOf("fit3-link", if (connect) "connect" else "disconnect", address, callerPackage),
+            "__NEMO_ROOT_FIT3_LINK__"
+        )
+    }
+
+    fun startFit3HostManager(): String? = runFit3Action(arrayOf("fit3-host-start"), "__NEMO_ROOT_FIT3_HOST__")
+
+    fun stopSamsungAccessory(): Boolean = runRootAction(arrayOf("fit3-accessory-stop"), timeoutMs = 8_000L).success
+
+    fun startSamsungAccessory(): String? = runFit3Action(arrayOf("fit3-accessory-start"), "__NEMO_ROOT_FIT3_ACCESSORY__")
+
+    private fun runFit3Action(args: Array<String>, marker: String): String? {
+        if (!hasPermission()) return null
+        val result = runRootAction(args, timeoutMs = 10_000L)
+        val markerOffset = result.detail.indexOf(marker)
+        if (!result.success || markerOffset < 0) return null
+        // am broadcast emits its completion on a second line. Preserve the
+        // whole response so callers can distinguish dispatch from completion.
+        return result.detail.substring(markerOffset + marker.length)
     }
 
     private fun closeHealthConnectPermissionActivityIfForeground(): Boolean {
@@ -416,24 +415,6 @@ object RootShellManager {
         return !stillForeground
     }
 
-    private fun grantedHealthPermissions(packageDump: String): Set<String> {
-        val result = mutableSetOf<String>()
-        var inRuntimePermissions = false
-        for (line in packageDump.lineSequence()) {
-            val trimmed = line.trim()
-            if (trimmed == "runtime permissions:") {
-                inRuntimePermissions = true
-                continue
-            }
-            if (inRuntimePermissions && trimmed.endsWith("permissions:")) break
-            if (!inRuntimePermissions || !trimmed.startsWith("android.permission.health.")) continue
-            val permission = trimmed.substringBefore(':')
-            if (trimmed.contains("granted=true")) result += permission
-        }
-        return result
-    }
-
-    private val HEALTH_PERMISSION = Regex("android\\.permission\\.health\\.[A-Z0-9_]+")
     private const val HEALTH_CONNECT_CONTROLLER_PACKAGE = "com.google.android.healthconnect.controller"
 
     fun isAppHidden(packageName: String): Boolean {
@@ -445,18 +426,7 @@ object RootShellManager {
         if (!hasTilePermission()) return null
         if (packages.any { !PACKAGE_NAME.matches(it) }) return null
         if (packages.isEmpty()) return emptySet()
-        val script = buildString {
-            append("for p in")
-            packages.distinct().forEach { append(" '").append(it).append("'") }
-            // Consume the complete dumpsys stream. `grep -q` exits as soon as
-            // it finds the line and closes the pipe; Android's dumpsys then
-            // gets SIGPIPE while writing its large package report. On Samsung
-            // builds that can stall the su batch for tens of seconds.
-            append("; do state=\$(dumpsys package \"\$p\" | sed -n '/^[[:space:]]*User 0:/p'); case \"\$state\" in *hidden=true*) echo \"\$p\";; esac; done; exit 0")
-        }
-        val out = execTileCommand(arrayOf("sh", "-c", script), timeoutMs = 12_000L) ?: return null
-        return out.lineSequence().map { it.trim() }
-            .filter { it.isNotEmpty() && PACKAGE_NAME.matches(it) }.toSet()
+        return getPackageStates(packages)?.filterValues { it.hidden }?.keys
     }
 
     /** Reads hidden and enabled state together so tiles need only one package query per app. */
@@ -464,23 +434,18 @@ object RootShellManager {
         if (!hasTilePermission()) return null
         if (packages.any { !PACKAGE_NAME.matches(it) }) return null
         if (packages.isEmpty()) return emptyMap()
-        val script = buildString {
-            append("for p in")
-            packages.distinct().forEach { append(" '").append(it).append("'") }
-            append("; do state=\$(dumpsys package \"\$p\" | sed -n '/^[[:space:]]*User 0:/p'); [ -n \"\$state\" ] && printf '%s|%s\\n' \"\$p\" \"\$state\"; done; exit 0")
-        }
-        val out = execTileCommand(arrayOf("sh", "-c", script), timeoutMs = 12_000L) ?: return null
-        val enabledState = Regex("\\benabled=([0-9]+)\\b")
-        return out.lineSequence().mapNotNull { line ->
-            val packageName = line.substringBefore('|').trim()
-            if (!PACKAGE_NAME.matches(packageName) || '|' !in line) return@mapNotNull null
-            val state = line.substringAfter('|')
-            packageName to PackageState(
-                hidden = Regex("\\bhidden=true\\b").containsMatchIn(state),
-                disabled = enabledState.find(state)?.groupValues?.getOrNull(1)
-                    ?.toIntOrNull()?.let { it in 2..4 } == true,
-                stopped = Regex("\\bstopped=(true|false)\\b").find(state)
-                    ?.groupValues?.getOrNull(1)?.toBooleanStrictOrNull()
+        val result = runRootAction(arrayOf("package-state") + packages.distinct().toTypedArray(), timeoutMs = 12_000L)
+        if (!result.success) return null
+        return result.detail.lineSequence().mapNotNull { line ->
+            if (!line.startsWith("__NEMO_ROOT_PACKAGE_STATE__")) return@mapNotNull null
+            val fields = line.removePrefix("__NEMO_ROOT_PACKAGE_STATE__").split('|')
+            if (fields.size != 5 || !PACKAGE_NAME.matches(fields[0])) return@mapNotNull null
+            if (fields.drop(1).take(3).any { it !in setOf("0", "1") }) return@mapNotNull null
+            val stopped = fields[4].toBooleanStrictOrNull()
+            fields[0] to PackageState(
+                hidden = fields[2] == "1",
+                disabled = fields[3] == "1",
+                stopped = stopped
             )
         }.toMap()
     }
@@ -499,45 +464,68 @@ object RootShellManager {
         val startedAt = SystemClock.elapsedRealtime()
         val targets = packages.distinct()
         if (!hasTilePermission() || targets.isEmpty() || targets.any { !PACKAGE_NAME.matches(it) }) return null
-
-        val disabledOutput = execTileCommand(
-            arrayOf("pm", "list", "packages", "-d", "--user", "0"), timeoutMs = 8_000L
-        ) ?: return null
-        val disabled = disabledOutput.lineSequence()
-            .mapNotNull { it.trim().removePrefix("package:").takeIf { name -> PACKAGE_NAME.matches(name) } }
-            .toSet()
-
-        val script = buildString {
-            for (pkg in targets) {
-                append("package_ok=1; ")
-                append("if pm unhide --user 0 \"").append(pkg)
-                    .append("\" 2>&1 | grep -F \"new hidden state: false\" >/dev/null; then :; else package_ok=0; fi; ")
-                if (pkg in disabled) {
-                    append("if pm enable --user 0 \"").append(pkg)
-                        .append("\" 2>&1 | grep -F \"new state: enabled\" >/dev/null; then :; else package_ok=0; fi; ")
-                }
-                append("if pm unstop --user 0 \"").append(pkg)
-                    .append("\" 2>&1 | grep -F \"new stopped state: false\" >/dev/null; then :; else package_ok=0; fi; ")
-                append("printf \"__NEMO_WAKE__").append(pkg).append("|%s\\n\" \"\$package_ok\"; ")
-            }
-        }
-        val result = RootAccessManager.runRoot(arrayOf("sh", "-c", script), timeoutMs = 15_000L)
-        if (!result.success) {
-            Log.w(TAG, "Wake package batch failed: ${result.detail.take(240)}")
+        val result = updatePackagesFast(targets, requestedFrozen = false) ?: return null
+        if (!result.states.keys.containsAll(targets)) {
+            Log.w(TAG, "Root module wake restore omitted package states: expected=${targets.size} actual=${result.states.size}")
             return null
         }
+        val failed = targets.filterTo(mutableSetOf()) { pkg ->
+            val state = result.states[pkg]
+            state == null || state.hidden || state.disabled || state.stopped != false
+        }
+        Log.i(TAG, "Root module restored ${targets.size - failed.size}/${targets.size} Auto Freeze apps in ${SystemClock.elapsedRealtime() - startedAt}ms; failed=$failed")
+        return failed
+    }
+
+    /** Read the existing per-app background policy before Auto Freeze hides packages. */
+    fun snapshotAutoFreezeBatteryPolicies(
+        packages: Collection<String>
+    ): Map<String, AutoFreezeBatteryPolicy>? {
+        val targets = packages.distinct()
+        if (!hasPermission() || targets.isEmpty() || targets.any { !PACKAGE_NAME.matches(it) }) return null
+        val result = runRootAction(arrayOf("battery-snapshot") + targets.toTypedArray(), timeoutMs = 12_000L)
+        if (!result.success) {
+            Log.w(TAG, "Auto Freeze battery policy snapshot failed: ${result.detail.take(240)}")
+            return null
+        }
+        val policies = result.detail.lineSequence().mapNotNull { line ->
+            if (!line.startsWith("__NEMO_ROOT_BATTERY_SNAPSHOT__")) return@mapNotNull null
+            val fields = line.removePrefix("__NEMO_ROOT_BATTERY_SNAPSHOT__").split('|')
+            if (fields.size != 4 || !PACKAGE_NAME.matches(fields[0])) return@mapNotNull null
+            val bucket = fields[3].toIntOrNull() ?: return@mapNotNull null
+            if (fields[1] !in APP_OP_MODES || fields[2] !in APP_OP_MODES) return@mapNotNull null
+            fields[0] to AutoFreezeBatteryPolicy(fields[1], fields[2], bucket)
+        }.toMap()
+        if (policies.size != targets.size) {
+            Log.w(TAG, "Auto Freeze battery policy snapshot incomplete: ${policies.size}/${targets.size}")
+            return null
+        }
+        Log.i(TAG, "Auto Freeze saved background policy for ${policies.size} apps")
+        return policies
+    }
+
+    /** Restore the captured app-ops and standby bucket after the packages are visible again. */
+    fun restoreAutoFreezeBatteryPolicies(
+        policies: Map<String, AutoFreezeBatteryPolicy>
+    ): Set<String> {
+        if (policies.isEmpty()) return emptySet()
+        if (!hasPermission() || policies.keys.any { !PACKAGE_NAME.matches(it) }) return policies.keys
+        val entries = policies.map { (pkg, policy) ->
+            "$pkg:${policy.runAnyInBackground}:${policy.runInBackground}:${policy.standbyBucket}"
+        }
+        val result = runRootAction(arrayOf("battery-restore") + entries.toTypedArray(), timeoutMs = 15_000L)
+        if (!result.success) {
+            Log.w(TAG, "Auto Freeze battery policy restore failed: ${result.detail.take(240)}")
+            return policies.keys
+        }
         val confirmed = result.detail.lineSequence().mapNotNull { line ->
-            if (!line.startsWith("__NEMO_WAKE__")) return@mapNotNull null
-            val fields = line.removePrefix("__NEMO_WAKE__").split('|', limit = 2)
+            if (!line.startsWith("__NEMO_ROOT_BATTERY_RESTORE__")) return@mapNotNull null
+            val fields = line.removePrefix("__NEMO_ROOT_BATTERY_RESTORE__").split('|', limit = 2)
             if (fields.size != 2 || !PACKAGE_NAME.matches(fields[0])) return@mapNotNull null
             fields[0] to (fields[1] == "1")
         }.toMap()
-        if (confirmed.isEmpty()) {
-            Log.w(TAG, "Wake package batch returned no confirmation: ${result.detail.take(240)}")
-            return null
-        }
-        val failed = targets.filterTo(mutableSetOf()) { confirmed[it] != true }
-        Log.i(TAG, "Wake package batch restored ${targets.size - failed.size}/${targets.size} apps in ${SystemClock.elapsedRealtime() - startedAt}ms; failed=$failed")
+        val failed = policies.keys.filterTo(mutableSetOf()) { confirmed[it] != true }
+        Log.i(TAG, "Auto Freeze restored background policy for ${policies.size - failed.size}/${policies.size} apps; failed=$failed")
         return failed
     }
 
@@ -561,46 +549,19 @@ object RootShellManager {
             return null
         }
 
-        val script = buildString {
-            if (requestedFrozen != false) {
-                append("enabled_imes=\$(settings get secure enabled_input_methods); ")
-                append("for p in")
-                targets.forEach { append(" '").append(it).append("'") }
-                append("; do case \"\$enabled_imes\" in *\"\$p/\"*) printf '__NEMO_IME_SKIP__%s\\n' \"\$p\"; exit 0;; esac; done; ")
-            }
-            // A normal click freezes an entirely visible group; if any target
-            // is already frozen, it unfreezes the group (matching tile behavior).
-            // Read only target package rows. Three full `pm list packages`
-            // calls were slower and did not expose hidden=true at all.
-            append("installed=''; disabled=''; frozen=1; for p in")
-            targets.forEach { append(" '").append(it).append("'") }
-            append("; do state=\$(dumpsys package \"\$p\" | sed -n '/^[[:space:]]*User 0:/p'); case \"\$state\" in *installed=true*) installed=\"\$installed \$p\";; *) continue;; esac; ")
-            append("case \"\$state\" in *hidden=true*|*enabled=2*|*enabled=3*|*enabled=4*) frozen=0;; esac; ")
-            append("case \"\$state\" in *enabled=2*|*enabled=3*|*enabled=4*) disabled=\"\$disabled \$p\";; esac; done; ")
-            append("contains_pkg() { case \" \$1 \" in *\" \$2 \"*) return 0;; *) return 1;; esac; }; ")
-            if (requestedFrozen != null) append("frozen=${if (requestedFrozen) 1 else 0}; ")
-            append("operation_ok=1; for p in")
-            targets.forEach { append(" '").append(it).append("'") }
-            append("; do contains_pkg \"\$installed\" \"\$p\" || continue; ")
-            append("if [ \"\$frozen\" = 1 ]; then ")
-            append("result=\$(pm hide --user 0 \"\$p\" 2>&1); case \"\$result\" in *'new hidden state: true'*) ;; *) operation_ok=0;; esac; ")
-            append("am force-stop --user 0 \"\$p\" >/dev/null 2>&1; ")
-            append("else ")
-            append("result=\$(pm unhide --user 0 \"\$p\" 2>&1); case \"\$result\" in *'new hidden state: false'*) ;; *) operation_ok=0;; esac; ")
-            append("if contains_pkg \"\$disabled\" \"\$p\"; then result=\$(pm enable --user 0 \"\$p\" 2>&1); case \"\$result\" in *'new state: enabled'*) ;; *) operation_ok=0;; esac; fi; ")
-            append("result=\$(pm unstop --user 0 \"\$p\" 2>&1); case \"\$result\" in *'new stopped state: false'*) ;; *) operation_ok=0;; esac; ")
-            append("fi; done; printf '__NEMO_ACTION__%s|%s\\n' \"\$frozen\" \"\$operation_ok\"; ")
-            append("for p in")
-            targets.forEach { append(" '").append(it).append("'") }
-            append("; do contains_pkg \"\$installed\" \"\$p\" || continue; ")
-            append("hidden=0; disabled=0; stopped=false; ")
-            append("if [ \"\$frozen\" = 1 ]; then hidden=1; stopped=true; else contains_pkg \"\$disabled\" \"\$p\" && disabled=1; fi; ")
-            append("printf '__NEMO_STATE__%s|%s|%s|%s\\n' \"\$p\" \"\$hidden\" \"\$disabled\" \"\$stopped\"; done; exit 0")
+        // Keep this action in the KernelSU module so tile, freeze and unfreeze
+        // operations share one root-owned implementation across app updates.
+        val mode = when (requestedFrozen) {
+            null -> "toggle"
+            true -> "freeze"
+            false -> "unfreeze"
         }
-        val output = execTileCommand(arrayOf("sh", "-c", script), timeoutMs = 20_000L) ?: run {
-            Log.w(TAG, "Fast tile package update did not return output after ${SystemClock.elapsedRealtime() - startedAt} ms")
+        val result = runRootAction(arrayOf("packages", mode) + targets.toTypedArray(), timeoutMs = 20_000L)
+        if (!result.success) {
+            Log.w(TAG, "Root module package update failed after ${SystemClock.elapsedRealtime() - startedAt} ms: ${result.detail.take(240)}")
             return null
         }
+        val output = result.detail
         output.lineSequence().firstOrNull { it.startsWith("__NEMO_IME_SKIP__") }?.let { line ->
             Log.i(TAG, "Skipping fast freeze for active input method ${line.removePrefix("__NEMO_IME_SKIP__")}; using IME-preserving path")
             return null
@@ -655,8 +616,9 @@ object RootShellManager {
     private val COMPONENT_NAME = Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+/[A-Za-z0-9_.$]+")
 
     fun stopApp(packageName: String): Boolean {
-        if (!hasPermission()) return false
-        return execShell("am force-stop $packageName")
+        if (!hasPermission() || !PACKAGE_NAME.matches(packageName)) return false
+        val result = runRootAction(arrayOf("package-stop", packageName), timeoutMs = 6_000L)
+        return result.success && result.detail.contains("__NEMO_ROOT_PACKAGE_STOP__$packageName|")
     }
 
     /** Queries ActivityManager's live service records through KernelSU shell. */
@@ -685,8 +647,9 @@ object RootShellManager {
     /** Stops only the selected service component; it does not force-stop its package. */
     fun stopService(component: String): Boolean {
         if (!hasPermission() || !component.matches(Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+"))) return false
-        val out = execShellFresh(arrayOf("am", "stopservice", "--user", "0", "-n", component), timeoutMs = 8_000L)
-            ?: return false
+        val result = runRootAction(arrayOf("service-stop", component), timeoutMs = 8_000L)
+        if (!result.success) return false
+        val out = result.detail
         val accepted = out.contains("Stopping service:") && !out.contains("Error", ignoreCase = true)
         Log.i(TAG, "stopservice $component → $out (accepted=$accepted)")
         return accepted
@@ -713,28 +676,20 @@ object RootShellManager {
     /** Returns the package currently holding Android's default assistant role. */
     fun getDefaultAssistantPackage(): String? {
         if (!hasPermission()) return null
-        val holders = execShellCapture(
-            "cmd role get-role-holders --user \$(am get-current-user) $ASSISTANT_ROLE"
-        )
-        val holder = holders?.lineSequence()?.map { it.trim() }
-            ?.firstOrNull { it.startsWith("com.") }
-        if (!holder.isNullOrBlank()) return holder
-
-        // Some vendor builds omit `get-role-holders`; their secure setting is
-        // still synchronized from the role holder by Android's assistant service.
-        val component = execShellCapture("settings get secure assistant")?.trim()
-        return component?.substringBefore('/')?.takeIf { it.startsWith("com.") }
+        val result = runRootAction(arrayOf("assistant-get"), timeoutMs = 8_000L)
+        if (!result.success) return null
+        return result.detail.lineSequence()
+            .firstOrNull { it.startsWith("__NEMO_ROOT_ASSISTANT__") }
+            ?.removePrefix("__NEMO_ROOT_ASSISTANT__")
+            ?.takeIf { PACKAGE_NAME.matches(it) }
     }
 
     /** Ask the system role manager (through KernelSU's shell identity) to switch assistant. */
     fun setDefaultAssistantPackage(packageName: String): Boolean {
         if (!hasPermission() || packageName !in setOf(GEMINI_PACKAGE, TOOTSIE_PACKAGE)) return false
-        val output = execShellCapture(
-            "cmd role add-role-holder --user \$(am get-current-user) $ASSISTANT_ROLE $packageName 0; " +
-                "role_status=\$?; echo NEMO_ASSISTANT_ROLE_EXIT:\$role_status"
-        ) ?: return false
-        if (!output.contains("NEMO_ASSISTANT_ROLE_EXIT:0")) {
-            Log.w(TAG, "Could not set assistant role to $packageName: $output")
+        val result = runRootAction(arrayOf("assistant-set", packageName), timeoutMs = 8_000L)
+        if (!result.success || !result.detail.contains("__NEMO_ROOT_ASSISTANT_SET__$packageName")) {
+            Log.w(TAG, "Could not set assistant role to $packageName: ${result.detail}")
             return false
         }
         // The role command waits for its callback, but allow vendor settings a
@@ -746,20 +701,61 @@ object RootShellManager {
     /** Apaga y bloquea la pantalla (equivale a pulsar el botón de encendido). */
     fun lockScreen(): Boolean {
         if (!hasPermission()) return false
-        return execShell("input keyevent 26")
+        return runRootAction(arrayOf("lock-screen"), timeoutMs = 5_000L).success
     }
 
     /** Desactiva el modo No Molestar (vuelve al filtro "todos"). */
     fun disableDnd(): Boolean {
         if (!hasPermission()) return false
-        return execShell("cmd notification set_dnd off")
+        return runRootAction(arrayOf("dnd-off"), timeoutMs = 5_000L).success
+    }
+
+    /** Module snapshots the pre-workout setting once and suppresses power saver while needed. */
+    fun beginWorkoutPowerSaver(): Boolean? {
+        if (!hasPermission()) return null
+        val result = runRootAction(arrayOf("workout-power-start"), timeoutMs = 5_000L)
+        if (!result.success) return null
+        return when (result.detail.lineSequence()
+            .firstOrNull { it.startsWith("__NEMO_ROOT_WORKOUT_POWER_START__") }
+            ?.removePrefix("__NEMO_ROOT_WORKOUT_POWER_START__")) {
+            "1" -> true
+            "0" -> false
+            else -> null
+        }
+    }
+
+    /** Restores only an originally-on saver; a legacy app preference covers an in-flight upgrade. */
+    fun finishWorkoutPowerSaver(legacyRestoreWasOn: Boolean): Boolean {
+        if (!hasPermission()) return false
+        val result = runRootAction(
+            arrayOf("workout-power-end", if (legacyRestoreWasOn) "1" else "0"), timeoutMs = 5_000L
+        )
+        return result.success && result.detail.lineSequence().any {
+            it == "__NEMO_ROOT_WORKOUT_POWER_END__0" || it == "__NEMO_ROOT_WORKOUT_POWER_END__1"
+        }
+    }
+
+    fun setNotificationListener(component: String, enabled: Boolean, userId: Int? = null): Boolean {
+        if (!hasPermission() || !component.matches(COMPONENT_NAME) || userId?.let { it < 0 } == true) return false
+        val args = buildList {
+            add("notification-listener")
+            add(component)
+            add(if (enabled) "enable" else "disable")
+            userId?.let { add(it.toString()) }
+        }.toTypedArray()
+        val result = runRootAction(args, timeoutMs = 8_000L)
+        val fields = result.detail.lineSequence()
+            .firstOrNull { it.startsWith("__NEMO_ROOT_NOTIFICATION_LISTENER__") }
+            ?.removePrefix("__NEMO_ROOT_NOTIFICATION_LISTENER__")?.split('|')
+        return result.success && fields?.size == 2 && fields[0] == "0" &&
+            fields[1] == if (enabled) "1" else "0"
     }
 
     /** Verifica si el NFC está encendido. */
     fun isNfcEnabled(): Boolean {
         if (!hasPermission()) return false
-        val out = execShellCapture("dumpsys nfc | grep mState") ?: return false
-        return out.contains("mState=on")
+        val result = runRootAction(arrayOf("nfc-get"), timeoutMs = 5_000L)
+        return result.success && result.detail.contains("__NEMO_ROOT_NFC__on")
     }
 
     /** Enciende/apaga el NFC. */
@@ -768,43 +764,36 @@ object RootShellManager {
         // Samsung's cmd nfc supports a persistent disable mode. Without it,
         // NFC can come back enabled at the next boot even though the user
         // explicitly switched the Wallet tile off.
-        val command = if (enabled) "cmd nfc enable-nfc" else "cmd nfc disable-nfc '[persist]'"
-        if (!execShell(command)) return false
-        val deadline = System.currentTimeMillis() + 3_000L
-        while (System.currentTimeMillis() < deadline) {
-            if (isNfcEnabled() == enabled) return true
-            Thread.sleep(250L)
-        }
-        return isNfcEnabled() == enabled
+        val result = runRootAction(arrayOf("nfc-set", if (enabled) "1" else "0"), timeoutMs = 6_000L)
+        return result.success && result.detail.contains("__NEMO_ROOT_NFC__${if (enabled) "on" else "off"}")
     }
 
     /** Verifica si la app tiene un proceso corriendo. */
     fun isProcessRunning(packageName: String): Boolean {
-        if (!hasPermission()) return false
-        val out = execShellCapture("pidof $packageName") ?: return false
-        return out.isNotBlank()
+        if (!hasPermission() || !PACKAGE_NAME.matches(packageName)) return false
+        val result = runRootAction(arrayOf("process-running", packageName), timeoutMs = 5_000L)
+        if (!result.success) return false
+        return result.detail.lineSequence()
+            .firstOrNull { it.startsWith("__NEMO_ROOT_PROCESS__$packageName|") }
+            ?.substringAfter('|')?.isNotBlank() == true
     }
-
-    private const val ANDROID_AUTO_PKG = "com.google.android.projection.gearhead"
 
     /** True si Android Auto está activo (proyección al coche). Los procesos de
      *  Android Auto llevan sufijo (:car, :shared, ...) y el proceso base no
      *  siempre existe, por eso se listan las variantes más comunes. */
     fun isAndroidAutoActive(): Boolean {
         if (!hasPermission()) return false
-        val out = execShellCapture(
-            "pidof $ANDROID_AUTO_PKG " +
-                "$ANDROID_AUTO_PKG:car $ANDROID_AUTO_PKG:shared " +
-                "$ANDROID_AUTO_PKG:watchdog $ANDROID_AUTO_PKG:provider"
-        ) ?: return false
-        return out.isNotBlank()
+        val result = runRootAction(arrayOf("android-auto-active"), timeoutMs = 5_000L)
+        if (!result.success) return false
+        return result.detail.lineSequence()
+            .firstOrNull { it.startsWith("__NEMO_ROOT_ANDROID_AUTO__") }
+            ?.removePrefix("__NEMO_ROOT_ANDROID_AUTO__")?.isNotBlank() == true
     }
 
     /** Activa/desactiva el gesto Samsung «Doble toque para encender pantalla». */
     fun setDoubleTapToWake(enabled: Boolean): Boolean {
         if (!hasPermission()) return false
-        val value = if (enabled) "1" else "0"
-        val ok = execShell("settings put system double_tab_to_wake_up $value")
+        val ok = runRootAction(arrayOf("double-tap", "wake", if (enabled) "1" else "0")).success
         Log.i(TAG, "double tap to wake → $enabled")
         return ok
     }
@@ -812,8 +801,7 @@ object RootShellManager {
     /** Activa/desactiva el gesto Samsung «Doble toque para apagar pantalla». */
     fun setDoubleTapToSleep(enabled: Boolean): Boolean {
         if (!hasPermission()) return false
-        val value = if (enabled) "1" else "0"
-        val ok = execShell("settings put system double_tap_to_sleep $value")
+        val ok = runRootAction(arrayOf("double-tap", "sleep", if (enabled) "1" else "0")).success
         Log.i(TAG, "double tap to sleep → $enabled")
         return ok
     }
@@ -821,28 +809,10 @@ object RootShellManager {
     /** Apply the five system switches coupled to Android Auto in one su process. */
     fun setAndroidAutoTileOptions(enabled: Boolean): Boolean {
         if (!hasPermission()) return false
-        val radio = if (enabled) "enable" else "disable"
-        val location = enabled.toString()
-        val value = if (enabled) 1 else 0
         val startedAt = SystemClock.elapsedRealtime()
-        // These independent system services can update in parallel. Capture each
-        // exit status explicitly; a trailing echo alone would mask failures.
-        val script = """
-            cmd location set-location-enabled $location >/dev/null 2>&1 & p1=${'$'}!
-            cmd bluetooth_manager $radio >/dev/null 2>&1 & p2=${'$'}!
-            svc data $radio >/dev/null 2>&1 & p3=${'$'}!
-            settings put system double_tab_to_wake_up $value >/dev/null 2>&1 & p4=${'$'}!
-            settings put system double_tap_to_sleep $value >/dev/null 2>&1 & p5=${'$'}!
-            wait ${'$'}p1; r1=${'$'}?
-            wait ${'$'}p2; r2=${'$'}?
-            wait ${'$'}p3; r3=${'$'}?
-            wait ${'$'}p4; r4=${'$'}?
-            wait ${'$'}p5; r5=${'$'}?
-            printf '__NEMO_AA_OPTIONS__%s|%s|%s|%s|%s\n' ${'$'}r1 ${'$'}r2 ${'$'}r3 ${'$'}r4 ${'$'}r5
-        """.trimIndent()
-        val result = RootAccessManager.runRoot(arrayOf("sh", "-c", script), timeoutMs = 8_000L)
-        val marker = result.detail.lineSequence().firstOrNull { it.startsWith("__NEMO_AA_OPTIONS__") }
-        val statuses = marker?.removePrefix("__NEMO_AA_OPTIONS__")?.split('|')
+        val result = runRootAction(arrayOf("android-auto-options", if (enabled) "on" else "off"), timeoutMs = 8_000L)
+        val marker = result.detail.lineSequence().firstOrNull { it.startsWith("__NEMO_ROOT_AA_OPTIONS__") }
+        val statuses = marker?.removePrefix("__NEMO_ROOT_AA_OPTIONS__")?.split('|')
         val applied = result.success && statuses?.let { values ->
             values.size == 5 && values.all { it == "0" }
         } == true
@@ -850,19 +820,38 @@ object RootShellManager {
         return applied
     }
 
+    fun setBluetoothEnabled(enabled: Boolean): Boolean {
+        if (!hasPermission()) return false
+        val expected = if (enabled) "1" else "0"
+        val result = runRootAction(arrayOf("bluetooth-set", expected), timeoutMs = 8_000L)
+        return result.success && result.detail.lineSequence()
+            .any { it == "__NEMO_ROOT_BLUETOOTH_SET__$expected" }
+    }
+
+    fun setLocationEnabled(enabled: Boolean): Boolean = setDeviceSetting("location", enabled)
+
+    fun setMobileDataEnabled(enabled: Boolean): Boolean = setDeviceSetting("mobile-data", enabled)
+
+    fun setWifiEnabled(enabled: Boolean): Boolean = setDeviceSetting("wifi", enabled)
+
+    private fun setDeviceSetting(name: String, enabled: Boolean): Boolean {
+        if (!hasPermission()) return false
+        return runRootAction(arrayOf("device-setting", name, if (enabled) "1" else "0"), timeoutMs = 8_000L).success
+    }
+
+    fun grantExactAlarmPermission(packageName: String): Boolean {
+        if (!hasPermission() || !PACKAGE_NAME.matches(packageName)) return false
+        val result = runRootAction(arrayOf("exact-alarm", packageName), timeoutMs = 6_000L)
+        return result.success && result.detail.lineSequence()
+            .any { it == "__NEMO_ROOT_EXACT_ALARM__$packageName" }
+    }
+
     /** Enable Bluetooth for Galaxy Wearable in one root process, only if off. */
     fun ensureBluetoothEnabled(): Boolean {
         if (!hasPermission()) return false
         val startedAt = SystemClock.elapsedRealtime()
-        val script = """
-            current=${'$'}(settings get global bluetooth_on)
-            if [ "${'$'}current" = 0 ]; then
-                cmd bluetooth_manager enable >/dev/null 2>&1 || exit 1
-            fi
-            printf '__NEMO_WEAR_BT_OK__\n'
-        """.trimIndent()
-        val result = RootAccessManager.runRoot(arrayOf("sh", "-c", script), timeoutMs = 5_000L)
-        val applied = result.success && result.detail.lineSequence().any { it == "__NEMO_WEAR_BT_OK__" }
+        val result = runRootAction(arrayOf("bluetooth-ensure"), timeoutMs = 5_000L)
+        val applied = result.success && result.detail.lineSequence().any { it == "__NEMO_ROOT_WEAR_BT_OK__" }
         Log.i(TAG, "Galaxy Wearable Bluetooth ensure applied=$applied elapsed=${SystemClock.elapsedRealtime() - startedAt}ms")
         return applied
     }
@@ -870,7 +859,9 @@ object RootShellManager {
     /** Lee el estado del modo avión. */
     fun isAirplaneModeOn(): Boolean? {
         if (!hasPermission()) return null
-        return when (execShellFresh(arrayOf("settings", "get", "global", "airplane_mode_on"))?.trim()) {
+        val result = runRootAction(arrayOf("airplane-get"), timeoutMs = 5_000L)
+        if (!result.success) return null
+        return when (result.detail.trim()) {
             "1" -> true
             "0" -> false
             else -> null
@@ -880,8 +871,7 @@ object RootShellManager {
     /** Cambia el modo avión usando el comando soportado por ConnectivityService. */
     fun setAirplaneMode(enabled: Boolean): Boolean {
         if (!hasPermission()) return false
-        val action = if (enabled) "enable" else "disable"
-        return execShellFresh(arrayOf("cmd", "connectivity", "airplane-mode", action)) != null
+        return runRootAction(arrayOf("airplane-set", if (enabled) "on" else "off"), timeoutMs = 8_000L).success
     }
 
     /** Lanza la app como si fuera del home screen. */
@@ -898,26 +888,29 @@ object RootShellManager {
 
     /** Exime a [packageName] de doze para que Samsung no congele su proceso. */
     fun exemptFromDoze(packageName: String): Boolean {
-        if (!hasPermission()) return false
-        val out = execShellCapture("dumpsys deviceidle whitelist +$packageName")
-        execShell("am set-standby-bucket $packageName active")
+        if (!hasPermission() || !PACKAGE_NAME.matches(packageName)) return false
+        val result = runRootAction(arrayOf("doze-exempt", packageName), timeoutMs = 8_000L)
+        val out = result.detail
         Log.d(TAG, "doze whitelist $packageName → $out")
-        return out?.contains("Added") == true
+        return result.success && out.contains("__NEMO_ROOT_DOZE_EXEMPT__$packageName|")
     }
 
     /** Fuerza doze profundo de inmediato (con pantalla apagada). */
     fun forceIdle(): Boolean {
         if (!hasPermission()) return false
-        val out = execShellCapture("cmd deviceidle force-idle") ?: return false
+        val result = runRootAction(arrayOf("doze-force"), timeoutMs = 8_000L)
+        if (!result.success) return false
+        val out = result.detail
         Log.d(TAG, "force-idle → $out")
-        return out.contains("forced")
+        return out.contains("__NEMO_ROOT_DOZE_FORCE__") && out.contains("forced", ignoreCase = true)
     }
 
     /** Revierte el doze forzado. */
     fun unforceIdle(): Boolean {
         if (!hasPermission()) return false
-        val out = execShellCapture("cmd deviceidle unforce") ?: return false
-        Log.d(TAG, "unforce-idle → $out")
+        val result = runRootAction(arrayOf("doze-unforce"), timeoutMs = 8_000L)
+        if (!result.success) return false
+        Log.d(TAG, "unforce-idle completed by KernelSU module")
         return true
     }
 

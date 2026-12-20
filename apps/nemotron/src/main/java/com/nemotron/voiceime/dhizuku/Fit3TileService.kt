@@ -187,9 +187,7 @@ class Fit3TileService : AppFreezeTileService() {
                     }
 
                     if (onlyFit3Connected && isBluetoothEnabled()) {
-                        val result = RootShellManager.execShellFresh(
-                            arrayOf("cmd", "bluetooth_manager", "disable"), timeoutMs = 8_000L
-                        )
+                        val result = RootShellManager.setBluetoothEnabled(false)
                         val bluetoothOff = waitForBluetooth(enabled = false, timeoutMs = 8_000L)
                         val linkDown = waitForConnection(device.address, connected = false, timeoutMs = 8_000L)
                         Log.i(TAG, "Fit3 única: Bluetooth apagado=$bluetoothOff, enlace desconectado=$linkDown: $result")
@@ -310,9 +308,7 @@ class Fit3TileService : AppFreezeTileService() {
                         Log.e(TAG, "No se pudieron restaurar todos los permisos de Health Connect al activar Fit3")
                     }
                     if (!isBluetoothEnabled()) {
-                        val enabled = RootShellManager.execShellFresh(
-                            arrayOf("cmd", "bluetooth_manager", "enable"), timeoutMs = 8_000L
-                        )
+                        val enabled = RootShellManager.setBluetoothEnabled(true)
                         Log.i(TAG, "Bluetooth encendido para reconectar Fit3: $enabled")
                         if (!waitForBluetooth(enabled = true, timeoutMs = 8_000L)) {
                             Log.e(TAG, "Bluetooth no quedó encendido; no se solicita conexión")
@@ -442,15 +438,12 @@ class Fit3TileService : AppFreezeTileService() {
         // This receiver is protected by Samsung's signature permission.
         // Broadcast completion alone is not a disconnect confirmation: callers
         // must verify the link and apply the sole-device Bluetooth fallback.
-        val component = HOST_MANAGER_RECEIVER
-        val command = arrayListOf(
-            "am", "broadcast", "--user", "0", "-a", action,
-            "-n", "$SAMSUNG_WEARABLE_PLUGIN/$component",
-            "--es", "device_address", address,
-            "--es", "request_app_package_name", packageName
-        )
-        if (action == DISCONNECT_ACTION) command.addAll(listOf("--ei", "reason", "1"))
-        val output = RootShellManager.execShellFresh(command.toTypedArray(), timeoutMs = 8_000L)
+        val connect = when (action) {
+            CONNECT_ACTION -> true
+            DISCONNECT_ACTION -> false
+            else -> return false
+        }
+        val output = RootShellManager.requestFit3Link(connect, address, packageName)
         Log.i(TAG, "Solicitud Samsung Wearable action=$action address=$address: $output")
         return output?.contains("Broadcast completed") == true &&
             !output.contains("Permission Denial", ignoreCase = true)
@@ -460,11 +453,7 @@ class Fit3TileService : AppFreezeTileService() {
         // Ask Samsung's SDK receiver to initialize its Health Connect capability.
         // This is not itself a Bluetooth connect request; HostManager must be
         // started and ACTION_HM_REQUEST_CONNECT sent separately below.
-        val output = RootShellManager.execShellFresh(arrayOf(
-            "am", "broadcast", "--user", "0", "--receiver-include-background",
-            "-a", HEALTH_CAPABILITY_ACTION,
-            "-n", "$SAMSUNG_WEARABLE_PLUGIN/$HEALTH_CONNECTION_RECEIVER"
-        ), timeoutMs = 10_000L)
+        val output = RootShellManager.requestFit3Capability()
         Log.i(TAG, "Arranque en segundo plano Fit3: $output")
         return output?.contains("Broadcast completed") == true &&
             !output.contains("Error", ignoreCase = true) &&
@@ -474,11 +463,7 @@ class Fit3TileService : AppFreezeTileService() {
 
     /** Samsung's receiver cannot start HostManager services from the background. */
     private fun startSamsungHostManager(): Boolean {
-        val output = RootShellManager.execShellFresh(arrayOf(
-            "am", "start-foreground-service", "--user", "0",
-            "-a", HOST_MANAGER_START_ACTION,
-            "-n", "$SAMSUNG_WEARABLE_PLUGIN/$HOST_MANAGER_SERVICE"
-        ), timeoutMs = 8_000L)
+        val output = RootShellManager.startFit3HostManager()
         Log.i(TAG, "Arranque temporal de Samsung HostManager: $output")
         return output != null && !output.contains("Error", ignoreCase = true) &&
             !output.contains("Exception", ignoreCase = true)
@@ -487,9 +472,7 @@ class Fit3TileService : AppFreezeTileService() {
     /** Save battery after a failed reconnect only if no other peripheral needs Bluetooth. */
     private fun disableBluetoothWhenIdle(reason: String) {
         if (hasConnectedBluetoothPeripherals() || !isBluetoothEnabled()) return
-        val output = RootShellManager.execShellFresh(
-            arrayOf("cmd", "bluetooth_manager", "disable"), timeoutMs = 8_000L
-        )
+        val output = RootShellManager.setBluetoothEnabled(false)
         val disabled = waitForBluetooth(enabled = false, timeoutMs = 8_000L)
         Log.i(TAG, "Bluetooth apagado tras fallo de conexión sin periféricos ($reason): confirmado=$disabled; $output")
     }
@@ -566,16 +549,8 @@ class Fit3TileService : AppFreezeTileService() {
         private const val SAMSUNG_WEARABLE_PLUGIN = "com.samsung.wearable.fit3plugin"
         private const val SAMSUNG_ACCESSORY_PACKAGE = "com.samsung.accessory"
         private const val SMART_FIT_PACKAGE = "com.eokoe.smartfitcoach"
-        private const val HOST_MANAGER_SERVICE = "com.samsung.wearable.hostmanager.service.HostManager"
-        private const val HOST_MANAGER_START_ACTION = "com.samsung.android.hostmanager.service.NSHostManager"
         private const val SAMSUNG_ACCESSORY_SERVICE = "com.samsung.accessory/.services.SAFrameworkService"
         private const val CONNECT_ACTION = "com.samsung.android.watchmanager.ACTION_HM_REQUEST_CONNECT"
         private const val DISCONNECT_ACTION = "com.samsung.android.watchmanager.ACTION_HM_REQUEST_DISCONNECT"
-        private const val HEALTH_CAPABILITY_ACTION =
-            "com.samsung.android.sdk.healthconnectivity.REQUEST_MANAGER_CAPABILITY"
-        private const val HEALTH_CONNECTION_RECEIVER =
-            "com.samsung.wearable.providers.sahealthdataprovider.connection.MobileConnectionReceiver"
-        private const val HOST_MANAGER_RECEIVER =
-            "com.samsung.wearable.hostmanager.connection.SAPHolder\$ExternalDisconnectListener"
     }
 }

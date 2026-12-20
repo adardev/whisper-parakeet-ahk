@@ -10,11 +10,12 @@ firmas y hashes.
 | Función | Candidato | SHA-256 | Activación |
 |---|---|---|---|
 | One UI Home: status bar solo en Inicio y tarjetas de Finder opacas | Home 100 ms | `406a11a4484c338a2fa2419cc9ca9df25668d6ca9070f828ec4f679342e834c5` | Hook de arranque; Finder opaco viene del cambio `4083183` |
-| Filtro de apps en Settings | Settings filter v1 | `afcc203b80e8278c7000a17cd0651e37ba3b96aa9673d11fafeaee28b8137d6f` | Hook de arranque |
+| Filtro de apps + bloqueo de DNS privado en Settings | Settings filter v2 | `61274055d41821998cb6e1a840d7d31a63bf6290a7e842bdd532c98d0a9c3f12` | Hook de arranque |
 | Samsung Phone: fondo negro del keypad | Dialer fullscreen | `f90284b44047fb60817cb2911fbb3cb1aba9ee009fa272db920827b8793e60e5` | Hook de arranque |
 | Android Auto: rail de 1 dp | Android Auto 18.1.164344 | `6e14eb65f4df0293352ed5da478ada2445341b776956746693e75da205d17cd8` | Hook de arranque, solo con la versión original esperada |
 | Waze para Android Auto | Candidato v7 | `738db3b2618d47db57a05a3ab69632b9bfdb161c45616795ebe7d79148f6be25` | Hook de arranque solo si APK y hash persistente coinciden con v7 |
 | HoneyBoard y SystemUI/fondo | Candidatos conocidos | Hashes fijados en `boot-completed.sh` | Hook de arranque; SystemUI conserva su vigilancia de reversión |
+| Política inmersiva activada por Nemotron | `immersive-status-policy.sh` | Estado y valor anterior en `/data/adb/nemotron-session-patches/` | Se reaplica tras el arranque y permite restaurar la política previa |
 
 El APK v7 de Waze se conserva en el almacén persistente de KernelSU. El hook
 rechaza cualquier candidato distinto: los experimentos anteriores de templates

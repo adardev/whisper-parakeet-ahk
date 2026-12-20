@@ -1,12 +1,12 @@
 #!/system/bin/sh
-# Root mount for filtering selected entries only in Settings > Apps.
+# Root mount for the Settings app list filter and Private DNS lock.
 set -eu
 
 pkg=com.android.settings
 target=/system/priv-app/SecSettings/SecSettings.apk
-source=/data/local/tmp/nemotron-settings-app-filter-v1.apk
+source=/data/local/tmp/nemotron-settings-app-filter-v2-private-dns-lock.apk
 original_hash=d2708e14c50e8ec7f142774dfb000bebda1e94bdf4f209c8323746882155a93a
-candidate_hash=afcc203b80e8278c7000a17cd0651e37ba3b96aa9673d11fafeaee28b8137d6f
+candidate_hash=61274055d41821998cb6e1a840d7d31a63bf6290a7e842bdd532c98d0a9c3f12
 marker=/data/local/tmp/nemotron-settings-app-filter.target
 zygote=$(pidof zygote64)
 

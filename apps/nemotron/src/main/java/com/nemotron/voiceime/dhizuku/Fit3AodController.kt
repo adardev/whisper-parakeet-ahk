@@ -14,10 +14,21 @@ import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/** One bounded BLE session per action. No service, scans, reconnect loop or periodic polling. */
+/** A bounded BLE exchange per action, with one retry after a transient GATT failure. */
 object Fit3AodController {
     private const val TAG = "Fit3Aod"
+    private const val GATT_INTERNAL_ERROR = 129
+    private const val GATT_LINK_ERROR = 133
+    private const val SESSION_TIMEOUT_MS = 30_000L
+    private const val ACTION_TIMEOUT_MS = 40_000L
     data class Result(val confirmed: Boolean, val message: String)
+
+    private class GattFailure(val operation: String, val status: Int) :
+        IOException("$operation falló, GATT $status") {
+        val canRetry: Boolean
+            get() = (operation == "subscribe" && status == GATT_INTERNAL_ERROR) ||
+                (operation == "connection" && status == GATT_LINK_ERROR)
+    }
 
     @SuppressLint("MissingPermission")
     @Synchronized
@@ -35,11 +46,22 @@ object Fit3AodController {
         if (devices.size != 1) return Result(false,
             if (devices.isEmpty()) "No hay una Fit3 emparejada." else "Hay varias Fit3 emparejadas; no se eligió una al azar.")
 
+        val device = devices.single()
+        val deadline = SystemClock.elapsedRealtime() + ACTION_TIMEOUT_MS
+        fun applySettings() {
+            val sessionDeadline = minOf(deadline, SystemClock.elapsedRealtime() + SESSION_TIMEOUT_MS)
+            Session(context.applicationContext, device, sessionDeadline).use { it.setAod(enabled) }
+        }
         return try {
-            Session(context.applicationContext, devices.single()).use { session ->
-                session.setAod(enabled)
-                Result(true, "Fit3 confirmó AOD y Tocar para activar ${if (enabled) "activados" else "desactivados"}; Levantar para activar apagado.")
+            try {
+                applySettings()
+            } catch (e: GattFailure) {
+                if (!e.canRetry) throw e
+                Log.i(TAG, "${e.message}; se reintenta una vez con una conexión nueva")
+                Thread.sleep(1_500)
+                applySettings()
             }
+            Result(true, "Fit3 confirmó AOD y Tocar para activar ${if (enabled) "activados" else "desactivados"}; Levantar para activar apagado.")
         } catch (e: Exception) {
             Log.w(TAG, "AOD $enabled no confirmado: ${e.message}")
             Result(false, "Fit3: ${e.message ?: "no respondió"}")
@@ -47,7 +69,11 @@ object Fit3AodController {
     }
 
     @SuppressLint("MissingPermission")
-    private class Session(private val context: Context, private val device: BluetoothDevice) : AutoCloseable {
+    private class Session(
+        private val context: Context,
+        private val device: BluetoothDevice,
+        private val deadline: Long,
+    ) : AutoCloseable {
         private data class Event(val kind: String, val status: Int, val value: Int = 0)
         private val events = LinkedBlockingQueue<Event>()
         private val notifications = LinkedBlockingQueue<ByteArray>()
@@ -55,7 +81,6 @@ object Fit3AodController {
         private var gatt: BluetoothGatt? = null
         private lateinit var writer: BluetoothGattCharacteristic
         private var sapMtu = 0
-        private val deadline = SystemClock.elapsedRealtime() + 30_000L
 
         private val callback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(link: BluetoothGatt, status: Int, newState: Int) {
@@ -128,8 +153,8 @@ object Fit3AodController {
                 Log.i(TAG, "Canal SAP directo negociado, MTU=$sapMtu")
             }
 
+            write(Fit3AodProtocol.frame(Fit3AodProtocol.disableRaiseToWake(), sapMtu))
             write(Fit3AodProtocol.frame(Fit3AodProtocol.setAod(enabled), sapMtu))
-            write(Fit3AodProtocol.frame(Fit3AodProtocol.setRaiseToWake(false), sapMtu))
             write(Fit3AodProtocol.frame(Fit3AodProtocol.setTouchToWake(enabled), sapMtu))
             // A successful GATT write alone does not mean the setting changed.
             // Read the state twice, including a delayed read to catch an immediate undo.
@@ -180,9 +205,11 @@ object Fit3AodController {
                 val remaining = until - SystemClock.elapsedRealtime()
                 if (remaining <= 0) throw IOException("tiempo agotado: $kind")
                 val result = events.poll(remaining, TimeUnit.MILLISECONDS) ?: throw IOException("sin respuesta: $kind")
-                if (result.kind == "connection" && result.value == BluetoothProfile.STATE_DISCONNECTED) throw IOException("enlace cerrado, GATT ${result.status}")
+                if (result.kind == "connection" && result.value == BluetoothProfile.STATE_DISCONNECTED) {
+                    throw GattFailure("connection", result.status)
+                }
                 if (result.kind != kind) continue
-                if (result.status != BluetoothGatt.GATT_SUCCESS) throw IOException("$kind falló, GATT ${result.status}")
+                if (result.status != BluetoothGatt.GATT_SUCCESS) throw GattFailure(kind, result.status)
                 return result
             }
         }

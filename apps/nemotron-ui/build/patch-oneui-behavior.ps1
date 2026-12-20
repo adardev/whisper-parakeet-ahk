@@ -575,6 +575,15 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'oneui-compa
     if (-not $line -or $line.StartsWith('--')) { continue }
     [void]$sqlBuffer.Append($line).Append(' ')
     while (($sqlText = $sqlBuffer.ToString()).Contains(';')) {
+        # CREATE TRIGGER bodies contain an internal semicolon before END; they
+        # must be sent to SQLite as one statement, not split at RAISE(IGNORE).
+        if ($sqlText -match '(?is)^\s*CREATE\s+TRIGGER\b') {
+            if ($sqlText -match '(?is)\bEND\s*;\s*$') {
+                $sqlStatements.Add($sqlText.Trim())
+                [void]$sqlBuffer.Clear()
+            }
+            break
+        }
         $end = $sqlText.IndexOf(';')
         $sqlStatements.Add($sqlText.Substring(0, $end + 1).Trim())
         [void]$sqlBuffer.Clear()
@@ -597,31 +606,21 @@ Edit-Class 'WorkspaceViewModel.smali' {
     $text = [regex]::Replace($text, '(?ms)^\.method public final u\(Lcom/nemotron/oneui/shaded/y8/d0;Z\)V.*?^\.end method', {
         param($m)
         $method = $m.Value
-        # Keep automatically discovered apps off Home, but allow an AppItem
-        # explicitly chosen in Nemotron's app selector to use One UI's model.
-        if (-not $method.Contains(':nemotron_manual_item_v2')) {
+        # Reject AppItems emitted by the package/app-list stream. The active
+        # HomeOnly.db already contains the user's chosen first-page AppItems;
+        # this callback is the separate in-memory path that was recreating
+        # ghost icons (and extra pages) after the database policy removed them.
+        # Explicit pins arrive as shortcuts and continue through this method.
+        if (-not $method.Contains(':nemotron_no_auto_app_item_v3')) {
         $method = [regex]::Replace($method, '(?m)(^\s*\.locals \d+\r?\n)', '$1' + @'
 
     move-object/from16 v0, p1
     invoke-virtual {v0}, Lcom/nemotron/oneui/shaded/y8/d0;->getItem()Lcom/honeyspace/sdk/source/entity/BaseItem;
     move-result-object v0
     instance-of v0, v0, Lcom/honeyspace/sdk/source/entity/AppItem;
-    if-eqz v0, :nemotron_manual_item_v2
-    move-object/from16 v0, p1
-    invoke-virtual {v0}, Lcom/nemotron/oneui/shaded/y8/d0;->getItem()Lcom/honeyspace/sdk/source/entity/BaseItem;
-    move-result-object v0
-    check-cast v0, Lcom/honeyspace/sdk/source/entity/AppItem;
-    invoke-virtual {v0}, Lcom/honeyspace/sdk/source/entity/AppItem;->getComponent()Lcom/honeyspace/sdk/source/entity/ComponentKey;
-    move-result-object v0
-    invoke-virtual {v0}, Lcom/honeyspace/sdk/source/entity/ComponentKey;->getPackageName()Ljava/lang/String;
-    move-result-object v1
-    move-object/from16 v3, p0
-    iget-object v2, v3, Lcom/honeyspace/ui/honeypots/workspace/viewmodel/WorkspaceViewModel;->e:Landroid/content/Context;
-    invoke-static {v2, v1}, Lcom/nemotron/oneui/compat/InstalledApps;->isManuallySelected(Landroid/content/Context;Ljava/lang/String;)Z
-    move-result v0
-    if-nez v0, :nemotron_manual_item_v2
+    if-eqz v0, :nemotron_no_auto_app_item_v3
     return-void
-    :nemotron_manual_item_v2
+    :nemotron_no_auto_app_item_v3
 '@)
         }
         $method

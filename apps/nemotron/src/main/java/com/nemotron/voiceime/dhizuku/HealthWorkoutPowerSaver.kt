@@ -78,12 +78,11 @@ object HealthWorkoutPowerSaver {
         } else false
         if (allowedBefore == shouldListen) return true
 
-        val command = if (shouldListen) "allow_listener" else "disallow_listener"
-        RootShellManager.execShellFresh(arrayOf("cmd", "notification", command, flattened))
+        val commandSucceeded = RootShellManager.setNotificationListener(flattened, shouldListen)
         val allowed = if (android.os.Build.VERSION.SDK_INT >= 27) {
             nm.isNotificationListenerAccessGranted(component)
         } else true
-        if (allowed != shouldListen) {
+        if (allowed != shouldListen || !commandSucceeded) {
             Log.e(TAG, "Android no confirmó acceso a notificaciones=$shouldListen para $flattened")
             return false
         }
@@ -142,12 +141,8 @@ object HealthWorkoutPowerSaver {
         val hadSession = keys.size > 1 || p.getBoolean(KEY_RESTORE_SAVER, false) ||
             p.getStringSet(KEY_ACTIVE_KEYS, emptySet()).orEmpty().isNotEmpty()
         if (!hadSession) {
-            val saverWasOn = readSaverEnabled(context) ?: run {
+            val saverWasOn = RootShellManager.beginWorkoutPowerSaver() ?: run {
                 Log.e(TAG, "No pude leer el estado de Ahorro de energía; no cambiaré nada")
-                return
-            }
-            if (saverWasOn && !setSaverEnabled(context, false)) {
-                Log.e(TAG, "No pude apagar Ahorro de energía para el entrenamiento")
                 return
             }
             p.edit().putBoolean(KEY_RESTORE_SAVER, saverWasOn).apply()
@@ -195,32 +190,15 @@ object HealthWorkoutPowerSaver {
         val p = prefs(context)
         if (!forceRestore && p.getStringSet(KEY_ACTIVE_KEYS, emptySet()).orEmpty().isNotEmpty()) return
         val restore = p.getBoolean(KEY_RESTORE_SAVER, false)
+        if (!RootShellManager.finishWorkoutPowerSaver(restore)) {
+            Log.e(TAG, "Entrenamiento terminó, pero el módulo no pudo cerrar/restaurar el estado de Ahorro")
+            return
+        }
         if (restore) {
-            val current = readSaverEnabled(context)
-            if (current == false && !setSaverEnabled(context, true)) {
-                Log.e(TAG, "Entrenamiento terminó, pero KernelSU no pudo restaurar Ahorro")
-                return
-            }
             Log.i(TAG, "Entrenamiento terminado; Ahorro de energía restaurado")
         } else {
-            Log.i(TAG, "Entrenamiento terminado; Ahorro de energía ya estaba apagado")
+            Log.i(TAG, "Entrenamiento terminado; se conserva el estado original de Ahorro")
         }
         p.edit().remove(KEY_RESTORE_SAVER).putStringSet(KEY_ACTIVE_KEYS, emptySet()).apply()
-    }
-
-    private fun readSaverEnabled(context: Context): Boolean? {
-        if (!RootShellManager.hasPermission()) return null
-        return when (RootShellManager.execShellFresh(arrayOf("settings", "get", "global", "low_power"))?.trim()) {
-            "1" -> true
-            "0" -> false
-            else -> null
-        }
-    }
-
-    private fun setSaverEnabled(context: Context, enabled: Boolean): Boolean {
-        if (!RootShellManager.hasPermission()) return false
-        val mode = if (enabled) "1" else "0"
-        RootShellManager.execShellFresh(arrayOf("settings", "put", "global", "low_power", mode))
-        return readSaverEnabled(context) == enabled
     }
 }

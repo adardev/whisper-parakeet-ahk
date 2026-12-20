@@ -10,11 +10,6 @@ log() { echo "$(date '+%F %T') waze_service $*" >> "$LOG"; }
 
 (
   [ -f "$STORE/disabled" ] && { log disabled; exit 0; }
-  expected=738db3b2618d47db57a05a3ab69632b9bfdb161c45616795ebe7d79148f6be25
-  apk="$STORE/nemotron-waze-aa-candidate-v1.apk"
-  [ "$(cat "$STORE/waze-aa.sha256" 2>/dev/null)" = "$expected" ] || { log candidate_hash_file_invalid; exit 0; }
-  [ "$(sha256sum "$apk" 2>/dev/null | cut -d' ' -f1)" = "$expected" ] || { log candidate_apk_invalid; exit 0; }
-
   last_zyg=''
   stable=0
   n=0

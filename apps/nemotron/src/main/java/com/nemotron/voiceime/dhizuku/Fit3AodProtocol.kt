@@ -15,8 +15,8 @@ internal object Fit3AodProtocol {
         DISPLAY_MESSAGE.toByte(), AOD_PARAMETER.toByte(), if (enabled) 1 else 0
     )
 
-    fun setRaiseToWake(enabled: Boolean) = byteArrayOf(
-        DISPLAY_MESSAGE.toByte(), RAISE_TO_WAKE_PARAMETER.toByte(), if (enabled) 1 else 0
+    fun disableRaiseToWake() = byteArrayOf(
+        DISPLAY_MESSAGE.toByte(), RAISE_TO_WAKE_PARAMETER.toByte(), 0
     )
 
     fun setTouchToWake(enabled: Boolean) = byteArrayOf(

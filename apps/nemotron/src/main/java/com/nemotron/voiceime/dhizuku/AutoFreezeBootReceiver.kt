@@ -13,6 +13,5 @@ class AutoFreezeBootReceiver : BroadcastReceiver() {
             Log.d("AutoFreezeBoot", "Auto-freeze enabled, registering receiver")
             AutoFreezeScheduler.start(ctx)
         }
-        DnsEnforcer.startMonitoring(ctx)
     }
 }

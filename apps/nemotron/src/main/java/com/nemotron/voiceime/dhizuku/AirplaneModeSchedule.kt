@@ -95,10 +95,7 @@ object AirplaneModeSchedule {
     private fun scheduleAlarm(alarmManager: AlarmManager, context: Context, at: Long, alarm: PendingIntent) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !alarmManager.canScheduleExactAlarms() && RootShellManager.hasPermission()) {
-            // KernelSU shell can grant the alarm app-op without sending the user through Settings.
-            RootShellManager.execShellFresh(
-                arrayOf("cmd", "appops", "set", context.packageName, "SCHEDULE_EXACT_ALARM", "allow")
-            )
+            RootShellManager.grantExactAlarmPermission(context.packageName)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
             Log.w(TAG, "permiso de alarmas exactas no concedido; se programa una alarma flexible")

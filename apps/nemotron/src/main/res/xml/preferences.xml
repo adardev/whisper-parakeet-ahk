@@ -34,7 +34,7 @@
         <Preference
             app:key="dns_enforcer_status"
             app:title="Private DNS protected"
-            app:summary="Always active while Nemotron is installed: b1ed39.dns.nextdns.io" />
+            app:summary="Locked by the KernelSU root module and restored at every boot: b1ed39.dns.nextdns.io" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="Night automation">

@@ -39,6 +39,12 @@ class AndroidAutoTileService : AppFreezeTileService() {
             optionsTask.start()
             patchTask.start()
             patchTask.join()
+            // The rail patch force-stops Android Auto before mounting its APK.
+            // Clear that stopped state after the patch, otherwise the package
+            // can miss the USB accessory broadcast even though the tile is on.
+            if (!RootShellManager.unstopApp(targetPackage)) {
+                android.util.Log.e(TAG, "No se pudo preparar Android Auto para eventos USB tras aplicar el parche")
+            }
             if (!AutoAndroidAuto.prepareTileMedia(this)) {
                 android.util.Log.e(TAG, "Android Auto quedó visible pero no listo para media")
             }
@@ -91,24 +97,17 @@ class AndroidAutoTileService : AppFreezeTileService() {
 
     /** Follows the Android Auto tile state for the system-wide location switch. */
     private fun setLocation(enabled: Boolean) {
-        if (!RootShellManager.hasPermission()) return
-        RootShellManager.execShellFresh(
-            arrayOf("cmd", "location", "set-location-enabled", enabled.toString())
-        )
+        RootShellManager.setLocationEnabled(enabled)
     }
 
     /** Enciende/apaga Bluetooth según el estado de Android Auto. */
     private fun setBluetooth(enabled: Boolean) {
-        if (!RootShellManager.hasPermission()) return
-        val cmd = if (enabled) "enable" else "disable"
-        RootShellManager.execShellFresh(arrayOf("cmd", "bluetooth_manager", cmd))
+        RootShellManager.setBluetoothEnabled(enabled)
     }
 
     /** Enciende/apaga datos móviles según el estado de Android Auto. */
     private fun setMobileData(enabled: Boolean) {
-        if (!RootShellManager.hasPermission()) return
-        val cmd = if (enabled) "enable" else "disable"
-        RootShellManager.execShellFresh(arrayOf("svc", "data", cmd))
+        RootShellManager.setMobileDataEnabled(enabled)
     }
 
     companion object {

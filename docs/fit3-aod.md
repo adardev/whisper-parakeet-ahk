@@ -1,5 +1,13 @@
 # Fit3 AOD y Sleep Mode
 
+## Corrección de Levantar para activar (11 de diciembre)
+
+La versión instalada de Nemotron 1.9 reutilizaba el valor de AOD al enviar y
+confirmar el parámetro SAP 10. Desactivar Sleep Mode encendía por eso el gesto
+de muñeca. Ahora el parámetro 10 solo admite el cambio a apagado desde
+Sleep Mode. Se envía primero y se confirma apagado en las dos lecturas.
+AOD y Tocar para activar siguen cada uno el estado de Sleep Mode.
+
 ## Corrección vigente del 21 de octubre de 2026
 
 El único horario automático vigente es la activación a las 23:00. El apagado es manual; no hay activación por bloqueo de pantalla ni apagado a las 08:00. Sleep Mode envía AOD y Tocar para activar apagados; el apagado manual del modo los enciende. Levantar para activar permanece apagado en ambos estados.

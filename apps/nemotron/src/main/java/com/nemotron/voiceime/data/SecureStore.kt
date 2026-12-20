@@ -6,6 +6,13 @@ import android.content.pm.PackageManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import org.json.JSONArray
+import org.json.JSONObject
+
+data class AutoFreezeBatteryPolicy(
+    val runAnyInBackground: String,
+    val runInBackground: String,
+    val standbyBucket: Int
+)
 
 object SecureStore {
     @Volatile private var encryptedPreferences: SharedPreferences? = null
@@ -21,6 +28,8 @@ object SecureStore {
     private const val KEY_AUTO_FREEZE_ENABLED = "auto_freeze_enabled"
     private const val KEY_AUTO_FREEZE_TEST = "auto_freeze_test"
     private const val KEY_AUTO_FREEZE_DOZE = "auto_freeze_doze"
+    private const val KEY_AUTO_FREEZE_BATTERY_POLICIES = "auto_freeze_battery_policies"
+    private val APP_OP_MODES = setOf("allow", "ignore", "default", "foreground", "errored", "ask")
     private const val KEY_DOZE_EXEMPT = "doze_exempt_apps"
     private const val KEY_STOP_ON_UNLOCK = "stop_on_unlock_apps"
     private const val KEY_STOP_ON_SCREEN_OFF_SERVICES = "stop_on_screen_off_services"
@@ -40,7 +49,6 @@ object SecureStore {
 
     private const val DEFAULT_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
     private const val DEFAULT_LOCALE = "es_ES"
-    const val DEFAULT_DNS_HOSTNAME = "b1ed39.dns.nextdns.io"
     private val DEFAULT_SYSTEM_PROMPT = buildString {
         append("Eres un transcriptor de voz a texto. ")
         append("El usuario dicta en su idioma. ")
@@ -223,6 +231,71 @@ object SecureStore {
         plainPrefs(ctx).edit().putString(KEY_AUTO_FREEZE_APPS, json).apply()
     }
 
+    /** Battery policy snapshot saved before Auto Freeze hides apps. */
+    fun getAutoFreezeBatteryPolicies(ctx: Context): Map<String, AutoFreezeBatteryPolicy> {
+        val raw = plainPrefs(ctx).getString(KEY_AUTO_FREEZE_BATTERY_POLICIES, null) ?: return emptyMap()
+        return try {
+            val json = JSONObject(raw)
+            buildMap {
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val pkg = keys.next()
+                    val item = json.optJSONObject(pkg) ?: continue
+                    val any = item.optString("run_any", "default")
+                    val run = item.optString("run", "default")
+                    val bucket = item.optInt("bucket", -1)
+                    if (pkg.contains('.') && any in APP_OP_MODES && run in APP_OP_MODES && bucket >= 0) {
+                        put(pkg, AutoFreezeBatteryPolicy(any, run, bucket))
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
+    /** Keep the first pre-freeze snapshot until wake restoration succeeds. */
+    fun saveAutoFreezeBatteryPolicies(
+        ctx: Context,
+        policies: Map<String, AutoFreezeBatteryPolicy>
+    ): Boolean {
+        val merged = getAutoFreezeBatteryPolicies(ctx).toMutableMap()
+        policies.forEach { (pkg, policy) -> merged.putIfAbsent(pkg, policy) }
+        val json = JSONObject().apply {
+            merged.forEach { (pkg, policy) ->
+                put(pkg, JSONObject().apply {
+                    put("run_any", policy.runAnyInBackground)
+                    put("run", policy.runInBackground)
+                    put("bucket", policy.standbyBucket)
+                })
+            }
+        }
+        return plainPrefs(ctx).edit()
+            .putString(KEY_AUTO_FREEZE_BATTERY_POLICIES, json.toString())
+            .commit()
+    }
+
+    fun removeAutoFreezeBatteryPolicies(ctx: Context, packages: Set<String>): Boolean {
+        if (packages.isEmpty()) return true
+        val remaining = getAutoFreezeBatteryPolicies(ctx).toMutableMap()
+        packages.forEach(remaining::remove)
+        if (remaining.isEmpty()) {
+            return plainPrefs(ctx).edit().remove(KEY_AUTO_FREEZE_BATTERY_POLICIES).commit()
+        }
+        val json = JSONObject().apply {
+            remaining.forEach { (pkg, policy) ->
+                put(pkg, JSONObject().apply {
+                    put("run_any", policy.runAnyInBackground)
+                    put("run", policy.runInBackground)
+                    put("bucket", policy.standbyBucket)
+                })
+            }
+        }
+        return plainPrefs(ctx).edit()
+            .putString(KEY_AUTO_FREEZE_BATTERY_POLICIES, json.toString())
+            .commit()
+    }
+
     fun isAutoFreezeEnabled(ctx: Context): Boolean =
         plainPrefs(ctx).getBoolean(KEY_AUTO_FREEZE_ENABLED, false)
 
@@ -304,15 +377,6 @@ object SecureStore {
             }
         }
     }
-
-    /** DNS enforcement is mandatory while this app is installed. */
-    fun isDnsEnforcerEnabled(@Suppress("UNUSED_PARAMETER") ctx: Context): Boolean = true
-
-    fun setDnsEnforcerEnabled(@Suppress("UNUSED_PARAMETER") ctx: Context, @Suppress("UNUSED_PARAMETER") enabled: Boolean) = Unit
-
-    fun getDnsHostname(@Suppress("UNUSED_PARAMETER") ctx: Context): String = DEFAULT_DNS_HOSTNAME
-
-    fun setDnsHostname(@Suppress("UNUSED_PARAMETER") ctx: Context, @Suppress("UNUSED_PARAMETER") hostname: String) = Unit
 
     // ── Bloquear pantalla al activar No Molestar ─────────────────────────
 

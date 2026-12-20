@@ -2,3 +2,9 @@ apps/**/*.apk filter=lfs diff=lfs merge=lfs -text
 artifacts/kernelsu/settings-app-filter/*.apk filter=lfs diff=lfs merge=lfs -text
 apps/nemotron/src/main/res/raw/*.sh text eol=lf
 tools/kernelsu/**/*.sh text eol=lf
+*.img.gz filter=lfs diff=lfs merge=lfs -text
+*.mp4 filter=lfs diff=lfs merge=lfs -text
+*.db filter=lfs diff=lfs merge=lfs -text
+*.apk filter=lfs diff=lfs merge=lfs -text
+*.tar.gz filter=lfs diff=lfs merge=lfs -text
+tools/kernelsu/phone-modules-snapshot-2026-12-18/fit3_health_suite.tar.gz.public filter=lfs diff=lfs merge=lfs -text

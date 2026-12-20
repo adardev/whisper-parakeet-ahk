@@ -4,10 +4,9 @@
 set -eu
 
 pkg=com.waze
+MODDIR=${0%/*}
 store=/data/adb/nemotron-session-patches
 source=/data/local/tmp/nemotron-waze-aa-candidate-v1.apk
-hash_file=$store/waze-aa.sha256
-original_hash=3ea14a2669439b240bb59aaa28b7a8557829d125cf103ebde196bc5606c0aefc
 marker=/data/local/tmp/nemotron-waze-aa.target
 
 zyg=$(pidof zygote64)
@@ -23,23 +22,35 @@ fi
 
 target=$(pm path "$pkg" | sed -n '1s/^package://p')
 case "$target" in /data/app/*/com.waze-*/base.apk) ;; *) echo unsupported_target; exit 1;; esac
-candidate_hash=$(cat "$hash_file" 2>/dev/null || true)
-case "$candidate_hash" in ''|*[!0-9a-f]*) echo candidate_hash_invalid; exit 1;; esac
-[ "${#candidate_hash}" -eq 64 ] || { echo candidate_hash_invalid; exit 1; }
 file_hash() {
   [ -f "$1" ] || return 1
   sha256sum "$1" | cut -d ' ' -f 1
 }
 ns_hash() { nsenter -t "$zyg" -m -- sha256sum "$target" 2>/dev/null | cut -d ' ' -f 1; }
+original_hash=$(file_hash "$target")
+case "$original_hash" in
+  3ea14a2669439b240bb59aaa28b7a8557829d125cf103ebde196bc5606c0aefc)
+    archive="$store/nemotron-waze-aa-candidate-v1.apk"
+    candidate_hash=738db3b2618d47db57a05a3ab69632b9bfdb161c45616795ebe7d79148f6be25
+    ;;
+  1f750512e91edc28e0eccd9ee939068369aa9e397298296c7bc05687856ac094)
+    archive="$MODDIR/nemotron-waze-aa-5.28.5.0.apk"
+    candidate_hash=$(cat "$MODDIR/nemotron-waze-aa-5.28.5.0.sha256" 2>/dev/null || true)
+    ;;
+  *) echo "original_changed stock=$original_hash"; exit 1;;
+esac
+case "$candidate_hash" in ''|*[!0-9a-f]*) echo candidate_hash_invalid; exit 1;; esac
+[ "${#candidate_hash}" -eq 64 ] || { echo candidate_hash_invalid; exit 1; }
 
 case "${1:-}" in
   enable|boot-enable)
     action=${1:-}
     [ "$(file_hash "$target")" = "$original_hash" ] || { echo original_changed; exit 1; }
     if [ "$(file_hash "$source" 2>/dev/null || true)" != "$candidate_hash" ]; then
-      staged="$source.new"
-      [ "$(file_hash "$store/nemotron-waze-aa-candidate-v1.apk")" = "$candidate_hash" ] || { echo candidate_store_mismatch; exit 1; }
-      cp "$store/nemotron-waze-aa-candidate-v1.apk" "$staged"
+      staged=$(mktemp "$source.XXXXXX")
+      trap 'rm -f "$staged"' EXIT
+      [ "$(file_hash "$archive")" = "$candidate_hash" ] || { echo candidate_store_mismatch; exit 1; }
+      cp "$archive" "$staged"
       [ "$(file_hash "$staged")" = "$candidate_hash" ] || { rm -f "$staged"; echo candidate_copy_mismatch; exit 1; }
       chmod 0644 "$staged"
       mv -f "$staged" "$source"
@@ -91,7 +102,7 @@ case "${1:-}" in
   status)
     echo "stock=$(file_hash "$target")"
     echo "zygote=$(ns_hash)"
-    echo "candidate=$(file_hash "$source" 2>/dev/null || file_hash "$store/nemotron-waze-aa-candidate-v1.apk" 2>/dev/null || true)"
+    echo "candidate=$(file_hash "$archive" 2>/dev/null || true)"
     echo "expected=$candidate_hash"
     ;;
   *) echo 'usage: enable|boot-enable|disable|status'; exit 2 ;;

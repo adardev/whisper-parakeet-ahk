@@ -26,14 +26,14 @@ internal object SamsungFit3Handoff {
             if (ACCESSORY !in hidden) {
                 check(preferences.edit().putBoolean(RESTORE_ACCESSORY, true).commit())
                 check(RootShellManager.hideApp(ACCESSORY)) { "No se pudo ceder la sesión SAP de Samsung" }
-                RootShellManager.execShellFresh(arrayOf("am", "force-stop", "--user", "0", ACCESSORY))
+                check(RootShellManager.stopSamsungAccessory()) { "No se pudo detener Samsung Accessory" }
                 // The GATT client belongs to Accessory, not Fit3 Plugin. Leave
                 // the plugin and Wearable running throughout this exchange.
                 Thread.sleep(2_000L)
             }
             if (!bluetoothEnabled(context)) {
                 check(preferences.edit().putBoolean(RESTORE_BLUETOOTH_OFF, true).commit())
-                RootShellManager.execShellFresh(arrayOf("cmd", "bluetooth_manager", "enable"))
+                check(RootShellManager.setBluetoothEnabled(true)) { "El módulo root rechazó encender Bluetooth" }
                 check(waitForBluetooth(context, true)) { "Bluetooth no se encendió para contactar Fit3" }
             }
             Log.i(TAG, "Sesión Samsung cedida; Fit3 Plugin no se modifica")
@@ -57,7 +57,7 @@ internal object SamsungFit3Handoff {
             // connected during this brief exchange.
             val keepBluetooth = hasOtherConnectedDevices(context)
             if (!keepBluetooth && bluetoothEnabled(context)) {
-                RootShellManager.execShellFresh(arrayOf("cmd", "bluetooth_manager", "disable"))
+                RootShellManager.setBluetoothEnabled(false)
             }
             if (keepBluetooth || !bluetoothEnabled(context) || waitForBluetooth(context, false)) {
                 preferences.edit().remove(RESTORE_BLUETOOTH_OFF).commit()
@@ -66,11 +66,7 @@ internal object SamsungFit3Handoff {
         if (accessoryPending) {
             val enabled = RootShellManager.unhideApp(ACCESSORY) && RootShellManager.unstopApp(ACCESSORY)
             if (enabled) {
-                val result = RootShellManager.execShellFresh(arrayOf(
-                    "am", "startservice", "--user", "0", "-n",
-                    "$ACCESSORY/.services.SAFrameworkService", "-a",
-                    "com.samsung.accessory.api.ISAGenFrameworkManager"
-                ))
+                val result = RootShellManager.startSamsungAccessory()
                 if (result?.contains("Starting service:") == true && !result.contains("Error", true)) {
                     preferences.edit().remove(RESTORE_ACCESSORY).commit()
                     Log.i(TAG, "Samsung Accessory restaurado y servicio iniciado")

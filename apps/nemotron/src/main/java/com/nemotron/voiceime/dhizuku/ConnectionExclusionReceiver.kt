@@ -158,9 +158,17 @@ object ConnectionExclusionManager {
     }
 
     private fun exec(vararg args: String) {
-        if (!RootShellManager.hasPermission()) return
         Log.d(TAG, "ejecutando: ${args.joinToString(" ")}")
-        RootShellManager.execShellFresh(arrayOf(*args))
+        if (args.size != 3 || args[0] != "svc") return
+        val enabled = when (args[2]) {
+            "enable" -> true
+            "disable" -> false
+            else -> return
+        }
+        when (args[1]) {
+            "data" -> RootShellManager.setMobileDataEnabled(enabled)
+            "wifi" -> RootShellManager.setWifiEnabled(enabled)
+        }
     }
 
     private fun isWifiOn(ctx: Context): Boolean = try {
