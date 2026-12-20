@@ -97,6 +97,16 @@
     if-eqz p0, :done
     if-eqz p1, :done
 
+    # An open Home folder remains part of the launcher surface even while
+    # Samsung reports the folder animation as a transitional Home state.
+    invoke-interface {p1}, Lcom/honeyspace/sdk/HoneyScreenManager;->isOpenFolderMode()Z
+    move-result v0
+    if-eqz v0, :check_normal_home
+    const/4 v0, 0x1
+    invoke-static {p0, v0}, Lcom/nemotron/oneui/compat/HomeOnlyStatusBar;->setImmersivePolicy(Landroid/content/Context;Z)V
+    goto :done
+
+    :check_normal_home
     invoke-interface {p1}, Lcom/honeyspace/sdk/HoneyScreenManager;->isNormalHomescreen()Z
     move-result v0
     if-eqz v0, :hide
@@ -158,6 +168,9 @@
     invoke-static {v0}, Lcom/nemotron/oneui/compat/HomeOnlyStatusBar;->managerFor(Lcom/sec/android/app/launcher/Launcher;)Lcom/honeyspace/sdk/HoneyScreenManager;
     move-result-object v1
     if-eqz v1, :done
+    invoke-interface {v1}, Lcom/honeyspace/sdk/HoneyScreenManager;->isOpenFolderMode()Z
+    move-result v2
+    if-nez v2, :show_for_open_folder
     invoke-interface {v1}, Lcom/honeyspace/sdk/HoneyScreenManager;->isNormalHomescreen()Z
     move-result v2
     if-eqz v2, :done
@@ -167,6 +180,7 @@
     invoke-interface {v1}, Lcom/honeyspace/sdk/HoneyScreenManager;->isOnGoingAnimationRunning()Z
     move-result v1
     if-nez v1, :done
+    :show_for_open_folder
     const/4 v1, 0x1
     invoke-static {v0, v1}, Lcom/nemotron/oneui/compat/HomeOnlyStatusBar;->setImmersivePolicy(Landroid/content/Context;Z)V
 

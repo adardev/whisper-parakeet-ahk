@@ -94,3 +94,28 @@ configuración desde el constructor y el instalador del módulo. La confirmació
 de aplicación requiere un arranque, porque ActivityTaskManager lee el
 componente de Recientes al iniciar. El valor seguirá apuntando a Samsung, que
 conserva los permisos protegidos de Quickstep.
+
+## Restauración de la barra de estado en carpetas — 20 dic 2026
+
+Al comparar la rama activa con `fix/oneui-home-statusbar-100ms`, apareció una
+regresión concreta: el controlador dejó de tratar una carpeta abierta como
+parte de Inicio. One UI informa esa animación como estado transitorio, así que
+la excepción de barra se quitaba mientras la carpeta seguía abierta. Se
+restauró la comprobación `isOpenFolderMode()` tanto en la respuesta inmediata
+al cambio de estado como en el callback diferido, conservando el retardo de
+100 ms para la pantalla normal de Inicio.
+
+Se reconstruyó desde el APK stock Samsung
+`b97823026a11786674f49ab0b763b055a539426e6f1221d5d54a8e93a18d9da1`, se
+verificó la firma APK v3 y se guardó el candidato completo en el módulo. Su
+SHA-256 es
+`595f07cc6d48a5c2bfeb600d30c9ca1c3edb949c6ffb8fc4d083981034d8771b`. Los
+controladores de arranque, hotinstall, instalador y constructor del módulo ya
+fijan este hash. La compilación del módulo usará por defecto el APK respaldado
+en el propio repositorio.
+
+Este candidato todavía no se ha montado en el teléfono: ADB quedó desconectado
+después del reinicio que cargaba el registro de Quickstep. No se afirma que la
+barra en carpetas ni el arranque nuevo estén validados en el teléfono. Al
+reconectar, se debe instalar el candidato en el módulo persistente, reiniciar y
+comprobar Inicio, carpeta abierta, Recientes, Atrás y la barra de estado.

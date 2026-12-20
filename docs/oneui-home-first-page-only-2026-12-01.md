@@ -82,3 +82,8 @@ activo en Zygote y One UI Home. Tras reabrir el launcher, `HomeOnly.db` mostró
 solo la página id 3; no quedó fila Wearable y están presentes los cuatro
 triggers de límite de páginas e iconos. La captura posterior muestra el layout
 de referencia sin Wear. El APK original de `/system` sigue intacto.
+
+El candidato de esta revisión fue reemplazado el 20 de diciembre por una
+reconstrucción que conserva estas reglas de Inicio y además restaura la barra
+de estado al abrir carpetas. El hash nuevo y el estado de activación se anotan
+en [`oneui-home-recents-statusbar-repair-2026-12-18.md`](oneui-home-recents-statusbar-repair-2026-12-18.md).

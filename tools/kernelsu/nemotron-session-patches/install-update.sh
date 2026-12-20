@@ -5,7 +5,7 @@ mod=/data/adb/modules/nemotron-session-patches
 store=/data/adb/nemotron-session-patches
 [ -d "$store" ] || { echo candidate_store_missing; exit 1; }
 for f in boot-completed.sh service.sh oneui-control.sh honeyboard-control.sh settings-app-filter-control.sh dialer-control.sh android-auto-rail-control.sh waze-control.sh fit3-plugin-routine-control.sh dns-enforcer.sh immersive-status-policy.sh nemotron-root-actions.sh install-update.sh; do sh -n "$stage/$f"; done
-for pair in 'nemotron-oneui-home-root-candidate-home100ms.apk 3021a6e55ced80be2e7e5c2e06af945aca811a4094df5f4e0d9550a5d56e76c1' 'nemotron-honeyboard-root-candidate-waveform.apk ca1bf8a41d7b6af7387296d400b56b3378b241773709ca455423b29c3975b11b' 'systemui-wallpaper-candidate.apk 73df730fd66944febf64867d32dc9ce032cba5afa5bf642054d2d2d6430e8b4e'; do
+for pair in 'nemotron-oneui-home-root-candidate-home100ms.apk 595f07cc6d48a5c2bfeb600d30c9ca1c3edb949c6ffb8fc4d083981034d8771b' 'nemotron-honeyboard-root-candidate-waveform.apk ca1bf8a41d7b6af7387296d400b56b3378b241773709ca455423b29c3975b11b' 'systemui-wallpaper-candidate.apk 73df730fd66944febf64867d32dc9ce032cba5afa5bf642054d2d2d6430e8b4e'; do
  set -- $pair
  [ "$(sha256sum "$store/$1" | cut -d ' ' -f1)" = "$2" ] || { echo candidate_hash_mismatch; exit 1; }
 done

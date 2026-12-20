@@ -70,7 +70,7 @@ prepare() {
 if [ "${1:-}" != systemui-only ]; then
 # Each controller checks both stock and candidate hashes before mounting.
 oneui=nemotron-oneui-home-root-candidate-home100ms.apk
-if prepare "$oneui" 3021a6e55ced80be2e7e5c2e06af945aca811a4094df5f4e0d9550a5d56e76c1; then
+if prepare "$oneui" 595f07cc6d48a5c2bfeb600d30c9ca1c3edb949c6ffb8fc4d083981034d8771b; then
  sh "$MODDIR/oneui-control.sh" enable >> "$LOG" 2>&1 || log oneui_failed
 fi
 keyboard=nemotron-honeyboard-root-candidate-waveform.apk
