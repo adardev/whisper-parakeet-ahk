@@ -16,7 +16,8 @@ import java.util.Locale;
 /** Mark explicit inbound revocations while retaining only already-stored ordinary items. */
 final class RetainedItems {
     private static final long DAY = 86400000L;
-    private static final String MARKER = " · Deleted";
+    private static final String MARKER = "  ⊘";
+    private static final String LEGACY_MARKER = " · Deleted";
     private static SharedPreferences markers;
 
     static void initialize(Context context) {
@@ -69,7 +70,7 @@ final class RetainedItems {
                         Object accessor = XposedHelpers.callMethod(provider,"get");
                         Object db = XposedHelpers.getObjectField(accessor,"A02");
                         Object original = XposedHelpers.callMethod(db,"Axd",key);
-                        if (!message.isInstance(original) || !ordinaryIncoming(original,remote,(String)targetId)) return;
+                        if (!message.isInstance(original) || revoke.isInstance(original) || !ordinaryIncoming(original,remote,(String)targetId)) return;
                         Object originalKey = XposedHelpers.getObjectField(original,"A0j");
                         String mark = messageMarker(originalKey);
                         Object none = XposedHelpers.getStaticObjectField(noAckClass,"A00");
@@ -137,9 +138,9 @@ final class RetainedItems {
         Object key = XposedHelpers.getObjectField(message,"A0j");
         if (XposedHelpers.getBooleanField(key,"A02") || !remote.equals(raw(XposedHelpers.getObjectField(key,"A00"))) || !id.equals(XposedHelpers.getObjectField(key,"A01"))) return false;
         int type = XposedHelpers.getIntField(message,"A0i");
-        // Ordinary text, image, audio, video, document and GIF. Unknown and
-        // view-once types are deliberately left to WhatsApp's normal behavior.
-        switch (type) { case 0: case 1: case 2: case 3: case 9: case 13: return true; default: return false; }
+        // The explicit revoke and exact existing message key establish eligibility
+        // across content formats. Leave system entries and view-once types native.
+        return type >= 0 && type != 7 && type != 15 && type != 42 && type != 43 && type != 78 && type != 82;
     }
     private static boolean isConversation(String remote) {
         return remote != null && (remote.endsWith("@s.whatsapp.net") || remote.endsWith("@lid") || remote.endsWith("@g.us"));
@@ -178,6 +179,10 @@ final class RetainedItems {
     private static void decorate(TextView label,boolean retained) {
         CharSequence current = label.getText();
         if (current == null) return;
+        if (current.toString().endsWith(LEGACY_MARKER)) {
+            current=current.subSequence(0,current.length()-LEGACY_MARKER.length());
+            label.setText(current);
+        }
         boolean decorated = current.toString().endsWith(MARKER);
         if (retained && !decorated) label.setText(new SpannableStringBuilder(current).append(MARKER));
         else if (!retained && decorated) label.setText(current.subSequence(0,current.length()-MARKER.length()));

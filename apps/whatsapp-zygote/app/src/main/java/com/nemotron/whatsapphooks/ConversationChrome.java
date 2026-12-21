@@ -14,10 +14,10 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import java.util.WeakHashMap;
+import de.robv.android.xposed.XposedHelpers;
 
 /** Keep the real conversation controls and draw their chrome around the native layout. */
 final class ConversationChrome {
-    private static final WeakHashMap<View, Chrome> bars = new WeakHashMap<>();
     private static final WeakHashMap<View, int[]> listInsets = new WeakHashMap<>();
 
     static void bind(Activity activity) {
@@ -37,20 +37,26 @@ final class ConversationChrome {
         View list = root.findViewById(android.R.id.list);
         if (conversation == null || !(toolbar instanceof ViewGroup) || header == null || list == null) return;
         boolean normal = contact != null && contact.isShown() && toolbar.isShown();
-        Chrome chrome = bars.get(toolbar);
+        Chrome chrome = (Chrome)XposedHelpers.getAdditionalInstanceField(toolbar,"nemotron.chrome");
         if (normal) {
             if (chrome == null) {
                 chrome = new Chrome((ViewGroup)toolbar,contact);
-                bars.put(toolbar,chrome);
+                XposedHelpers.setAdditionalInstanceField(toolbar,"nemotron.chrome",chrome);
             }
             if (toolbar.getBackground() != chrome) toolbar.setBackground(chrome);
             clear(contact);
             clear(header);
             View back = find(contact,"whatsapp_toolbar_home");
             if (back != null && back.getVisibility() != View.GONE) back.setVisibility(View.GONE);
+            chrome.hideNavigationIcon();
+            int inset = dp(toolbar,8);
+            if (toolbar.getPaddingStart()!=inset || toolbar.getPaddingEnd()!=inset)
+                toolbar.setPaddingRelative(inset,toolbar.getPaddingTop(),inset,toolbar.getPaddingBottom());
             chrome.invalidateSelf();
         } else if (chrome != null && toolbar.getBackground() == chrome) {
             toolbar.setBackground(chrome.original);
+            toolbar.setPaddingRelative(chrome.startPadding,toolbar.getPaddingTop(),chrome.endPadding,toolbar.getPaddingBottom());
+            chrome.restoreNavigationIcon();
         }
 
         View footer = find(root,"footer");
@@ -94,6 +100,8 @@ final class ConversationChrome {
         if (list.getPaddingTop()!=base[0]+top || list.getPaddingBottom()!=base[1]+bottom)
             list.setPadding(list.getPaddingLeft(),base[0]+top,list.getPaddingRight(),base[1]+bottom);
         if (list instanceof ViewGroup) ((ViewGroup)list).setClipToPadding(false);
+        View date = find(root,"date_divider_header");
+        if (date != null && date.getTranslationY() != top) date.setTranslationY(top);
     }
 
     private static boolean ancestorOf(View parent,View child) {
@@ -117,11 +125,29 @@ final class ConversationChrome {
         final ViewGroup toolbar;
         final View contact;
         final Drawable original;
+        final int startPadding, endPadding;
+        Drawable navigationIcon;
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final RectF bounds = new RectF();
         Chrome(ViewGroup toolbar,View contact) {
             this.toolbar=toolbar; this.contact=contact; original=toolbar.getBackground();
-            paint.setColor(0xe6191b1d);
+            startPadding=toolbar.getPaddingStart(); endPadding=toolbar.getPaddingEnd();
+            paint.setColor(0xfa191b1d);
+        }
+        void hideNavigationIcon() {
+            try {
+                Drawable current=(Drawable)XposedHelpers.callMethod(toolbar,"getNavigationIcon");
+                if (current != null) {
+                    navigationIcon=current;
+                    XposedHelpers.callMethod(toolbar,"setNavigationIcon",new Class<?>[]{Drawable.class},(Object)null);
+                }
+            } catch (Throwable ignored) { }
+        }
+        void restoreNavigationIcon() {
+            try {
+                if (navigationIcon != null && XposedHelpers.callMethod(toolbar,"getNavigationIcon")==null)
+                    XposedHelpers.callMethod(toolbar,"setNavigationIcon",new Class<?>[]{Drawable.class},navigationIcon);
+            } catch (Throwable ignored) { }
         }
         @Override public void draw(Canvas canvas) {
             View actions = null;
@@ -132,14 +158,14 @@ final class ConversationChrome {
             int[] location = new int[2], origin = new int[2];
             toolbar.getLocationOnScreen(origin); contact.getLocationOnScreen(location);
             float start=location[0]-origin[0], end=start+contact.getWidth();
-            float gap=dp(toolbar,4), outer=dp(toolbar,5);
+            float gap=dp(toolbar,6), outer=dp(toolbar,5);
             if (actions != null) {
                 actions.getLocationOnScreen(location);
                 float left=location[0]-origin[0], right=left+actions.getWidth();
                 if (left>=start) end=Math.min(end,left-gap); else start=Math.max(start,right+gap);
-                pill(canvas,left+gap,right-outer);
+                pill(canvas,Math.max(left-dp(toolbar,2),outer),Math.min(right+dp(toolbar,2),toolbar.getWidth()-outer));
             }
-            pill(canvas,Math.max(start+outer,outer),Math.min(end-gap,toolbar.getWidth()-outer));
+            pill(canvas,Math.max(start-dp(toolbar,2),outer),Math.min(end,toolbar.getWidth()-outer));
         }
         private void pill(Canvas canvas,float left,float right) {
             float inset=dp(toolbar,4);

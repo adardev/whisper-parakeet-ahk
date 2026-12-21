@@ -53,7 +53,7 @@ final class FeatureSettings {
         toggle(content,"Keep deleted incoming messages",MESSAGES,messagesAvailable);
         toggle(content,"Keep deleted statuses until they expire",STATUSES,statusesAvailable);
         TextView info = new TextView(activity);
-        info.setText("Retained items stay in WhatsApp and are marked Deleted. Normal expiration and your own deletions still apply. Reopen WhatsApp after changing ad settings.");
+        info.setText("Retained items stay in WhatsApp and have a ⊘ marker by the time. Normal expiration and your own deletions still apply. Reopen WhatsApp after changing ad settings.");
         info.setTextSize(13);
         info.setPadding(0,padding/2,0,padding/2);
         content.addView(info);
