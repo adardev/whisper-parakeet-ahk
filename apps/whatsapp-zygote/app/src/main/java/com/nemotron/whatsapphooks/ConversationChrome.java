@@ -53,9 +53,10 @@ final class ConversationChrome {
                 originalPadding=nameHolder.getPaddingStart();
                 XposedHelpers.setAdditionalInstanceField(nameHolder,"nemotron.name.start.padding",originalPadding);
             }
-            int namePadding=Math.max(0,originalPadding-dp(nameHolder,3));
+            int namePadding=Math.max(0,originalPadding-dp(nameHolder,6));
             if (nameHolder.getPaddingStart()!=namePadding)
                 nameHolder.setPaddingRelative(namePadding,nameHolder.getPaddingTop(),nameHolder.getPaddingEnd(),nameHolder.getPaddingBottom());
+            alignPills((ViewGroup)toolbar,contact);
             View back = find(toolbar,"whatsapp_toolbar_home");
             if (back != null && back.getVisibility() != View.GONE) back.setVisibility(View.GONE);
             chrome.hideNavigationIcon();
@@ -68,6 +69,10 @@ final class ConversationChrome {
             toolbar.setBackground(chrome.original);
             toolbar.setPaddingRelative(chrome.startPadding,toolbar.getPaddingTop(),chrome.endPadding,toolbar.getPaddingBottom());
             chrome.restoreNavigationIcon();
+            resetPillPosition(contact);
+            resetPillPosition(find(toolbar,"conversation_contact_photo"));
+            View actionMenu=findActionMenu((ViewGroup)toolbar);
+            resetPillPosition(actionMenu);
         }
 
         View footer = find(root,"footer");
@@ -126,6 +131,67 @@ final class ConversationChrome {
         return id == 0 ? null : root.findViewById(id);
     }
     private static int dp(View view,int value) { return Math.round(value*view.getResources().getDisplayMetrics().density); }
+    private static View findActionMenu(ViewGroup toolbar) {
+        for (int i=0;i<toolbar.getChildCount();i++) {
+            View child=toolbar.getChildAt(i);
+            if (child.getClass().getName().contains("ActionMenuView")) return child;
+        }
+        return null;
+    }
+    private static float baseTranslation(View view) {
+        Object value=XposedHelpers.getAdditionalInstanceField(view,"nemotron.pill.base.translation");
+        if (value instanceof Float) return (Float)value;
+        float base=view.getTranslationX();
+        XposedHelpers.setAdditionalInstanceField(view,"nemotron.pill.base.translation",base);
+        return base;
+    }
+    private static void resetPillPosition(View view) {
+        if (view==null) return;
+        Object value=XposedHelpers.getAdditionalInstanceField(view,"nemotron.pill.base.translation");
+        if (value instanceof Float) view.setTranslationX((Float)value);
+    }
+    private static void alignPills(ViewGroup toolbar,View contact) {
+        if (toolbar.getWidth()==0 || contact.getWidth()==0) return;
+        View actions=findActionMenu(toolbar);
+        if (actions==null || actions.getWidth()==0) return;
+        View photo=find(toolbar,"conversation_contact_photo");
+        float contactBase=baseTranslation(contact),photoBase=photo==null?0f:baseTranslation(photo),actionsBase=baseTranslation(actions);
+        contact.setTranslationX(contactBase); actions.setTranslationX(actionsBase);
+        if (photo!=null) photo.setTranslationX(photoBase);
+        int[] origin=new int[2],location=new int[2]; toolbar.getLocationOnScreen(origin);
+        contact.getLocationOnScreen(location); float start=location[0]-origin[0];
+        float end=start+contact.getWidth();
+        if (photo!=null && photo.isShown()) {
+            photo.getLocationOnScreen(location);
+            start=Math.min(start,location[0]-origin[0]);
+            end=Math.max(end,location[0]-origin[0]+photo.getWidth());
+        }
+        float contentEnd=0;
+        for (String name : new String[]{"conversation_contact_name","conversation_contact_status","conversation_contact_subtitle"}) {
+            View child=find(contact,name);
+            if (!(child instanceof android.widget.TextView) || !child.isShown()) continue;
+            android.widget.TextView text=(android.widget.TextView)child;
+            android.text.Layout layout=text.getLayout();
+            if (layout==null || layout.getLineCount()==0) continue;
+            text.getLocationOnScreen(location);
+            float width=Math.min(text.getWidth(),layout.getLineWidth(0)+text.getTotalPaddingLeft()+text.getTotalPaddingRight());
+            contentEnd=Math.max(contentEnd,location[0]-origin[0]+width+dp(toolbar,8));
+        }
+        if (contentEnd>start) end=Math.min(end,contentEnd);
+        actions.getLocationOnScreen(location);
+        float actionStart=location[0]-origin[0]-dp(toolbar,3);
+        float currentGap=Math.max(0,actionStart-end);
+        if (currentGap<=0) return;
+        float leftMargin=start;
+        float rightMargin=toolbar.getWidth()-(location[0]-origin[0]+actions.getWidth()+dp(toolbar,3));
+        float centerCorrection=(rightMargin-leftMargin)/2f;
+        float inward=currentGap/4f;
+        float contactShift=inward+centerCorrection;
+        contact.setTranslationX(contactBase+contactShift);
+        if (photo!=null) photo.setTranslationX(photoBase+contactShift);
+        actions.setTranslationX(actionsBase-inward+centerCorrection);
+        toolbar.invalidate();
+    }
     private static void constrainContactText(ViewGroup toolbar,View contact) {
         int[] position=new int[2];
         contact.getLocationOnScreen(position);
@@ -214,7 +280,7 @@ final class ConversationChrome {
                 start = Math.min(start,location[0]-origin[0]);
                 end = Math.max(end,location[0]-origin[0]+photo.getWidth());
             }
-            float gap=dp(toolbar,6), outer=dp(toolbar,1);
+            float gap=dp(toolbar,3), outer=dp(toolbar,1);
             if (actions != null) {
                 actions.getLocationOnScreen(location);
                 float left=location[0]-origin[0], right=left+actions.getWidth();
