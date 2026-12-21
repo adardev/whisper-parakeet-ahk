@@ -1,11 +1,13 @@
 package com.nemotron.whatsapphooks;
 
 import android.app.Activity;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -14,6 +16,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
+import android.widget.ImageView;
 import java.util.WeakHashMap;
 import de.robv.android.xposed.XposedHelpers;
 
@@ -69,6 +72,7 @@ final class ConversationChrome {
             if (toolbar.getPaddingStart()!=inset || toolbar.getPaddingEnd()!=inset)
                 toolbar.setPaddingRelative(inset,toolbar.getPaddingTop(),inset,toolbar.getPaddingBottom());
             constrainContactText((ViewGroup)toolbar,contact);
+            tintActionIcons((ViewGroup)toolbar);
             chrome.invalidateSelf();
         } else if (chrome != null && toolbar.getBackground() == chrome) {
             toolbar.setBackground(chrome.original);
@@ -78,6 +82,7 @@ final class ConversationChrome {
             resetPillPosition(find(toolbar,"conversation_contact_photo"));
             View actionMenu=findActionMenu((ViewGroup)toolbar);
             resetPillPosition(actionMenu);
+            restoreActionIconTints((ViewGroup)toolbar);
         }
 
         View footer = find(root,"footer");
@@ -196,6 +201,61 @@ final class ConversationChrome {
             if (child.getClass().getName().contains("ActionMenuView")) return child;
         }
         return null;
+    }
+    private static void tintActionIcons(ViewGroup toolbar) {
+        View menu=findActionMenu(toolbar);
+        if (menu instanceof ViewGroup) tintImages((ViewGroup)menu);
+    }
+    private static void tintImages(ViewGroup parent) {
+        for (int i=0;i<parent.getChildCount();i++) {
+            View child=parent.getChildAt(i);
+            if (child instanceof ImageView) {
+                ImageView icon=(ImageView)child;
+                String idName="";
+                try { idName=icon.getResources().getResourceEntryName(icon.getId()); } catch (Throwable ignored) { }
+                if (idName.startsWith("menuitem_")) {
+                    if (XposedHelpers.getAdditionalInstanceField(icon,"nemotron.icon.tint.saved")==null) {
+                        XposedHelpers.setAdditionalInstanceField(icon,"nemotron.icon.tint.saved",Boolean.TRUE);
+                        XposedHelpers.setAdditionalInstanceField(icon,"nemotron.icon.tint.original",icon.getImageTintList());
+                        XposedHelpers.setAdditionalInstanceField(icon,"nemotron.icon.alpha.original",icon.getImageAlpha());
+                        XposedHelpers.setAdditionalInstanceField(icon,"nemotron.icon.view.alpha.original",icon.getAlpha());
+                        XposedHelpers.setAdditionalInstanceField(icon,"nemotron.icon.filter.original",icon.getColorFilter());
+                    }
+                    ColorStateList whiteTint=ColorStateList.valueOf(0xfff5f5f5);
+                    if (!whiteTint.equals(icon.getImageTintList())) icon.setImageTintList(whiteTint);
+                    icon.setColorFilter(0xfff5f5f5,PorterDuff.Mode.SRC_IN);
+                    if (icon.getImageAlpha()!=255) icon.setImageAlpha(255);
+                    if (icon.getAlpha()!=1f) icon.setAlpha(1f);
+                }
+            }
+            if (child instanceof ViewGroup) tintImages((ViewGroup)child);
+        }
+    }
+    private static void restoreActionIconTints(ViewGroup toolbar) {
+        View menu=findActionMenu(toolbar);
+        if (menu instanceof ViewGroup) restoreImages((ViewGroup)menu);
+    }
+    private static void restoreImages(ViewGroup parent) {
+        for (int i=0;i<parent.getChildCount();i++) {
+            View child=parent.getChildAt(i);
+            if (child instanceof ImageView && Boolean.TRUE.equals(XposedHelpers.getAdditionalInstanceField(child,"nemotron.icon.tint.saved"))) {
+                Object original=XposedHelpers.getAdditionalInstanceField(child,"nemotron.icon.tint.original");
+                ((ImageView)child).setImageTintList(original instanceof ColorStateList?(ColorStateList)original:null);
+                Object alpha=XposedHelpers.getAdditionalInstanceField(child,"nemotron.icon.alpha.original");
+                if (alpha instanceof Integer) ((ImageView)child).setImageAlpha((Integer)alpha);
+                Object viewAlpha=XposedHelpers.getAdditionalInstanceField(child,"nemotron.icon.view.alpha.original");
+                if (viewAlpha instanceof Float) child.setAlpha((Float)viewAlpha);
+                Object filter=XposedHelpers.getAdditionalInstanceField(child,"nemotron.icon.filter.original");
+                if (filter instanceof android.graphics.ColorFilter) ((ImageView)child).setColorFilter((android.graphics.ColorFilter)filter);
+                else ((ImageView)child).clearColorFilter();
+                XposedHelpers.removeAdditionalInstanceField(child,"nemotron.icon.tint.saved");
+                XposedHelpers.removeAdditionalInstanceField(child,"nemotron.icon.tint.original");
+                XposedHelpers.removeAdditionalInstanceField(child,"nemotron.icon.alpha.original");
+                XposedHelpers.removeAdditionalInstanceField(child,"nemotron.icon.view.alpha.original");
+                XposedHelpers.removeAdditionalInstanceField(child,"nemotron.icon.filter.original");
+            }
+            if (child instanceof ViewGroup) restoreImages((ViewGroup)child);
+        }
     }
     private static float baseTranslation(View view) {
         Object value=XposedHelpers.getAdditionalInstanceField(view,"nemotron.pill.base.translation");

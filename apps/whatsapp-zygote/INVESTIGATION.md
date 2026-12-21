@@ -24,6 +24,8 @@ Groups uses the native two-person WDS outline and selected vector. Its glyph is 
 
 The native pinned-message banner is kept above the overlapping conversation toolbar as an inset rounded surface. The read-only group footer (`read_only_chat_info`, including the “Only admins can send messages” notice) is styled as a rounded floating surface with horizontal and bottom margins, so it remains anchored above the screen edge when the footer is shown.
 
+Native conversation action icons with `menuitem_` IDs are drawn white on the dark capsule. Their enabled/clickable state is unchanged, and adjacent group/profile images are excluded from tinting.
+
 ### Updates and retained items
 
 The three local toggles are opened by long-pressing Home's native overflow button, keeping the visible overflow menu native. `UpdatesAds.java` uses the original Wamo eligibility and insertion paths to suppress status ads and promotional channels. `RetainedItems.java` recognizes incoming revoke events for existing messages and personal statuses across content formats. It uses the existing native storage, marks retained items with ⊘ next to the time, and stores hashed identifiers for labels in private app preferences. Own deletions and normal status expiry follow their original paths. View-once media, system/revoke entries and missing original content are excluded. The module does not transmit or export messages.
