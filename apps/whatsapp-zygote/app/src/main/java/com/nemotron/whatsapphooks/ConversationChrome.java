@@ -170,15 +170,38 @@ final class ConversationChrome {
         if (list.getPaddingTop()!=base[0] || list.getPaddingBottom()!=base[1]+bottom)
             list.setPadding(list.getPaddingLeft(),base[0],list.getPaddingRight(),base[1]+bottom);
         if (list instanceof ViewGroup) ((ViewGroup)list).setClipToPadding(false);
-        View date=find(root,"date_divider_header");
-        if (date==null) date=find(root,"conversation_row_date_divider");
-        if (date!=null) {
-            Float baseY=(Float)XposedHelpers.getAdditionalInstanceField(date,"nemotron.conversation.date.base.translationY");
-            if (baseY==null) { baseY=date.getTranslationY(); XposedHelpers.setAdditionalInstanceField(date,"nemotron.conversation.date.base.translationY",baseY); }
-            float target=baseY+top;
-            if (date.getTranslationY()!=target) date.setTranslationY(target);
-        }
         floatNotices(root,toolbar,normal);
+        positionStickyDate(root,toolbar,normal);
+    }
+
+    private static void positionStickyDate(View root,View toolbar,boolean normal) {
+        // The row divider belongs to the message adapter and must scroll with its row.
+        View date=find(root,"date_divider_header");
+        if (date==null || !date.isShown()) return;
+        float translation=date.getTranslationY();
+        Float lastTarget=(Float)XposedHelpers.getAdditionalInstanceField(date,"nemotron.sticky.date.target");
+        Float lastOffset=(Float)XposedHelpers.getAdditionalInstanceField(date,"nemotron.sticky.date.offset");
+        float previousOffset=lastTarget!=null && lastOffset!=null && Math.abs(translation-lastTarget)<0.5f ? lastOffset : 0f;
+        float nativeTranslation=translation-previousOffset;
+        float offset=0f;
+        if (normal) {
+            int[] barLocation=new int[2],dateLocation=new int[2];
+            toolbar.getLocationOnScreen(barLocation);
+            date.getLocationOnScreen(dateLocation);
+            int minimumTop=barLocation[1]+toolbar.getHeight();
+            View pinned=find(root,"pinnedMessagesBanner");
+            if (pinned==null) pinned=find(root,"newsletterPinnedUpdateBanner");
+            if (pinned!=null && pinned.isShown()) {
+                int[] pinnedLocation=new int[2];
+                pinned.getLocationOnScreen(pinnedLocation);
+                minimumTop=Math.max(minimumTop,pinnedLocation[1]+pinned.getHeight());
+            }
+            offset=Math.max(0f,minimumTop-(dateLocation[1]-previousOffset));
+        }
+        float target=nativeTranslation+offset;
+        XposedHelpers.setAdditionalInstanceField(date,"nemotron.sticky.date.target",target);
+        XposedHelpers.setAdditionalInstanceField(date,"nemotron.sticky.date.offset",offset);
+        if (Math.abs(translation-target)>0.5f) date.setTranslationY(target);
     }
 
     /** Keep native pinned-message and read-only notices visible above the immersive chrome. */
