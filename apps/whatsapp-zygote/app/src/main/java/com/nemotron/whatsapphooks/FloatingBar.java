@@ -57,6 +57,7 @@ final class FloatingBar {
         int selected = XposedHelpers.getIntField(a, "A01");
         setSectionTitle(root, selected == NativePages.GROUPS ? "Groups" : "WhatsApp");
         GroupSearch.bindToolbar(a, root);
+        if (selected == NativePages.CHATS) updateChatBadge(a, root, chats);
         if (selected == NativePages.GROUPS) updateGroupBadge(a, root, groups);
         alignUpdatesBadge(a,updates);
         hideFilters(root);
@@ -449,10 +450,29 @@ final class FloatingBar {
         {
             int id = a.getResources().getIdentifier("conversations_row_message_count", "id", a.getPackageName());
             final int[] unreadRows = {0};
-            countUnreadRows(root, id, unreadRows);
+            View list = root.findViewById(android.R.id.list);
+            countUnreadRows(list == null ? root : list, id, unreadRows);
             if (unreadRows[0] == 0) badge.setVisibility(View.GONE);
             else { String count = unreadRows[0] > 99 ? "99+" : String.valueOf(unreadRows[0]); if (!count.contentEquals(badge.getText())) badge.setText(count); if (badge.getVisibility() != View.VISIBLE) badge.setVisibility(View.VISIBLE); }
         }
+    }
+    private static void updateChatBadge(Activity a, View root, View chats) {
+        int badgeId = a.getResources().getIdentifier("bottom_nav_indicator_badge", "id", a.getPackageName());
+        View badge = chats.findViewById(badgeId);
+        if (badge == null) return;
+        int rowId = a.getResources().getIdentifier("conversations_row_message_count", "id", a.getPackageName());
+        View list = root.findViewById(android.R.id.list);
+        final int[] unreadRows = {0};
+        countUnreadRows(list == null ? root : list, rowId, unreadRows);
+        if (unreadRows[0] == 0) {
+            if (badge.getVisibility() != View.GONE) badge.setVisibility(View.GONE);
+            return;
+        }
+        if (badge instanceof TextView) {
+            String count = unreadRows[0] > 99 ? "99+" : String.valueOf(unreadRows[0]);
+            if (!count.contentEquals(((TextView)badge).getText())) ((TextView)badge).setText(count);
+        }
+        if (badge.getVisibility() != View.VISIBLE) badge.setVisibility(View.VISIBLE);
     }
     private static void countUnreadRows(View view, int id, int[] count) {
         if (view.getId() == id && view.getVisibility() == View.VISIBLE) {

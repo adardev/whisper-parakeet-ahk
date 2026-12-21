@@ -113,16 +113,24 @@ final class ConversationChrome {
         for (View view : new View[]{footer,container,find(root,"emoji_popup_anchor"),entry}) clear(view);
 
         int top = normal ? toolbar.getHeight() : 0, bottom = 0;
-        if (layout!=null && layout.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-            Integer baseTop=(Integer)XposedHelpers.getAdditionalInstanceField(layout,"nemotron.conversation.base.top.margin");
-            if (baseTop==null) {
-                baseTop=((ViewGroup.MarginLayoutParams)layout.getLayoutParams()).topMargin;
-                XposedHelpers.setAdditionalInstanceField(layout,"nemotron.conversation.base.top.margin",baseTop);
-            }
-            ViewGroup.MarginLayoutParams params=(ViewGroup.MarginLayoutParams)layout.getLayoutParams();
-            int topMargin=baseTop-top;
-            if (params.topMargin!=topMargin) { params.topMargin=topMargin; layout.setLayoutParams(params); }
-            if (normal && header.getElevation()<dp(header,16)) header.setElevation(dp(header,16));
+        View coordinator=find(root,"coordinator"),body=coordinator;
+        while (body!=null && body.getParent()!=conversation && body.getParent() instanceof View)
+            body=(View)body.getParent();
+        if (body!=null && body.getParent()==conversation && body!=header) {
+            Float base=(Float)XposedHelpers.getAdditionalInstanceField(body,"nemotron.conversation.body.base.translationY");
+            if (base==null) { base=body.getTranslationY(); XposedHelpers.setAdditionalInstanceField(body,"nemotron.conversation.body.base.translationY",base); }
+            float bodyY=base-top;
+            if (body.getTranslationY()!=bodyY) body.setTranslationY(bodyY);
+        }
+        View fixedFooter=footer!=null?footer:container;
+        if (fixedFooter!=null) {
+            Float base=(Float)XposedHelpers.getAdditionalInstanceField(fixedFooter,"nemotron.conversation.footer.base.translationY");
+            if (base==null) { base=fixedFooter.getTranslationY(); XposedHelpers.setAdditionalInstanceField(fixedFooter,"nemotron.conversation.footer.base.translationY",base); }
+            float footerY=base+top;
+            if (fixedFooter.getTranslationY()!=footerY) fixedFooter.setTranslationY(footerY);
+        }
+        if (normal && header.getElevation()<dp(header,16)) {
+            header.setElevation(dp(header,16));
         }
         View content = list.getParent() instanceof View ? (View)list.getParent() : null;
         // Extend beneath the composer alone, while preserving space for the keyboard,
