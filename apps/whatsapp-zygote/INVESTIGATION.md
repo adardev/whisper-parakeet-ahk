@@ -6,13 +6,13 @@ This standalone LSPosed module is scoped to the stock `com.whatsapp` process. Th
 
 `NativePages.java` hooks `X.12r.A06()` to reorder the native tab IDs from `[200, 300, 600, 400, 900]` to `[200, 600, 300, 900]`. The original ViewPager, adapter and page-change callbacks remain responsible for horizontal gestures and animations. `X.1Lm.A0N()` creates a second `ConversationsFragment` for ID 600. Fragment and controller roles are tracked per instance, with a fragment tag fallback for restored pages. Chats applies `ONE_ON_ONE_FILTER`; Groups applies `GROUP_FILTER`. Each has a separate list and scroll state. The initial query is applied when the fragment's view is created, including on a cold start.
 
-`GroupSearch.java` gives Groups one editable search bar. It filters the native group list by the display name obtained from WhatsApp's existing contact/name resolver, using case-insensitive and accent-insensitive matching. The extra toolbar search action is hidden. The filter calls remain local to the WhatsApp process. Only the number of matched rows is logged. Clearing the field restores the native group list.
+`GroupSearch.java` opens the original WhatsApp search screen with its built-in Groups filter. The native search controller receives a conversation-page identity for its search route, while the native pager keeps the independent Groups fragment. The native Groups token limits search to group conversations and enables the built-in results and message search. The duplicate toolbar search action is hidden.
 
 ## Floating navigation
 
 `FloatingBar.java` preserves the native four navigation icons, selection indicator and accessibility labels. It hides the text labels and gives the capsule a fixed base height of 54dp. The New Chat FAB sits to its right on the same centerline at 44dp. The two share an approximately 6dp gap and are centered horizontally as a unit. In You, the capsule animates to the screen center because the FAB is absent. Navigation tap hit zones use the transformed item positions and invoke the native pager; horizontal gestures remain native. The FAB scale is kept constant during its native click transition. Actual RecyclerView vertical scroll events trigger a smooth scale animation to 86%, anchored at the bottom. Reverse scrolling or a short idle period restores the expanded size. This avoids resizing the layout and preserves the gap throughout the animation.
 
-The native conversation filters, Meta AI/Muse buttons and bottom-nav divider are hidden. Dark page canvases use pure black. In conversation screens the decorative wallpaper is cleared, while images and message bubbles remain available. The Groups unread badge currently counts markers on bound group list rows when Groups is selected; this remains a partial unread count, not a full account-wide total.
+The native conversation filters, Meta AI/Muse buttons and bottom-nav divider are hidden. Dark Home page canvases use pure black. Native conversation wallpaper and translucent profile preview windows retain their original rendering. The Groups unread badge currently counts markers on bound group list rows when Groups is selected; this remains a partial unread count, not a full account-wide total.
 
 ### Version 0.2
 
@@ -29,6 +29,12 @@ The module's own **Nemotron** entry in WhatsApp's overflow menu exposes three lo
 The supported build is exactly 2.26.49.97. Feature registration is independent and version-gated during application attachment. The anti-revoke approach was researched against [WaEnhancer](https://github.com/Waenhancer-Dev/WaEnhancer/tree/638085265e92a549660ba6ab28f166ee33749e9f), with implementation using the inspected original target APK interfaces.
 
 Device checks on 2026-12-21 confirmed all feature hooks registered with LSPosed, both page roles initialized, known personal rows appeared without known groups on cold start, and You's downward fade began on a native settings scroll. The owner successfully demonstrated an incoming text deletion retained in a conversation. The follow-up build reduces the Groups glyph, removes the toolbar's own navigation icon, positions the scrolling date header below the floating conversation controls and replaces the Deleted text with the symbol. End-to-end ad and status revoke delivery, other message formats and all conversation variants remain to be verified.
+
+### Version 0.3
+
+The Groups fragment now also exposes its native tab ID through `BEJ()`, which is used when Home resolves the active fragment. The original search screen was tested with its Groups smart-filter token and a known group-name query. The search returned matching group results and zero known private rows. The navigation bar and its FAB disappear while the Home keyboard is open. Native FAB position and scale setters are constrained to the measured floating cluster, with updated glyph padding when the native view is remeasured. Re-check orientation and the keyboard transition on-device. The group glyph uses additional drawable inset and the Updates dot is positioned beside the native glyph.
+
+The conversation contact capsule measures the photo and actual visible name/status text, expanding only as needed up to the width available beside the native actions. Both capsules have exterior margin. The native back-arrow in the separate avatar container is also hidden. The AMOLED background change is scoped to the ordinary Home window so photo previews can retain their translucency.
 
 ## Build and install
 

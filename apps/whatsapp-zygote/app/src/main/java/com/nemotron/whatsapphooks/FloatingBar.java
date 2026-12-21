@@ -18,6 +18,7 @@ final class FloatingBar {
     private static final WeakHashMap<View,Runnable> scrollIdle = new WeakHashMap<>();
     private static final WeakHashMap<View,Integer> selectedTabs = new WeakHashMap<>();
     private static final WeakHashMap<View,Boolean> hidden = new WeakHashMap<>();
+    private static final WeakHashMap<View,Boolean> keyboardHidden = new WeakHashMap<>();
     private static final WeakHashMap<View,android.animation.ValueAnimator> hideAnimations = new WeakHashMap<>();
     private static final WeakHashMap<View,Boolean> compact = new WeakHashMap<>();
     private static final WeakHashMap<View,android.animation.ValueAnimator> scrollAnimations = new WeakHashMap<>();
@@ -25,6 +26,8 @@ final class FloatingBar {
     private static final WeakHashMap<View,Float> fabPresence = new WeakHashMap<>();
     private static final WeakHashMap<View,Boolean> fabTargets = new WeakHashMap<>();
     private static final WeakHashMap<View,Float> desiredFabScale = new WeakHashMap<>();
+    private static final WeakHashMap<View,Float> desiredFabX = new WeakHashMap<>();
+    private static final WeakHashMap<View,Float> desiredFabY = new WeakHashMap<>();
     private static final WeakHashMap<View,View[]> navTargets = new WeakHashMap<>();
     private static final WeakHashMap<Activity,Integer> pressedTab = new WeakHashMap<>();
     private static final WeakHashMap<View, TextView> groupBadges = new WeakHashMap<>();
@@ -55,19 +58,29 @@ final class FloatingBar {
         setSectionTitle(root, selected == NativePages.GROUPS ? "Groups" : "WhatsApp");
         GroupSearch.bindToolbar(a, root);
         if (selected == NativePages.GROUPS) updateGroupBadge(a, root, groups);
+        alignUpdatesBadge(a,updates);
         hideFilters(root);
         int dividerId = a.getResources().getIdentifier("bottom_nav_divider", "id", a.getPackageName());
         View divider = root.findViewById(dividerId);
         if (divider != null && divider.getVisibility() != View.GONE) divider.setVisibility(View.GONE);
         int fabId = a.getResources().getIdentifier("fab", "id", a.getPackageName());
         View fab = root.findViewById(fabId);
+        if (fab != null && XposedHelpers.getAdditionalInstanceField(fab,"nemotron.fab.layout") == null) {
+            XposedHelpers.setAdditionalInstanceField(fab,"nemotron.fab.layout",true);
+            fab.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+                if (configured.containsKey(nav)) alignCluster(nav,v,!Integer.valueOf(NativePages.YOU).equals(selectedTabs.get(nav)));
+            });
+        }
         Integer previous = selectedTabs.put(nav,selected);
         if (previous != null && previous != selected) {
             cancelIdle(nav);
             if (Boolean.TRUE.equals(hidden.get(nav))) animateHidden(nav,false);
             if (Boolean.TRUE.equals(compact.get(nav))) animateCompact(nav,false);
         }
-        if (configured.containsKey(nav)) alignCluster(nav, fab, selected != NativePages.YOU);
+        if (configured.containsKey(nav)) {
+            updateKeyboard(nav,fab,root);
+            alignCluster(nav, fab, selected != NativePages.YOU);
+        }
         if (configured.containsKey(nav)) return;
         configured.put(nav, true);
         groups.setTooltipText("Groups"); groups.setOnLongClickListener(v -> true);
@@ -86,7 +99,7 @@ final class FloatingBar {
         nav.setClipChildren(false); nav.setClipToPadding(false);
         menu.setClipChildren(false); menu.setClipToPadding(false);
         menu.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> spread(nav,menu,ordered));
-        nav.post(() -> { spread(nav,menu,ordered); alignCluster(nav,fab,selected != NativePages.YOU); });
+        nav.post(() -> { spread(nav,menu,ordered); updateKeyboard(nav,fab,root); alignCluster(nav,fab,selected != NativePages.YOU); });
         if (nav.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
             ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams)nav.getLayoutParams();
             p.leftMargin = dp(a,14); p.rightMargin = dp(a,62); p.bottomMargin = dp(a,10); p.height = dp(a,54);
@@ -123,7 +136,7 @@ final class FloatingBar {
         View root = recycler.getRootView();
         int navId = root.getResources().getIdentifier("bottom_nav","id",root.getContext().getPackageName());
         View nav = root.findViewById(navId);
-        if (nav == null || !configured.containsKey(nav) || !nav.isShown()) return;
+        if (nav == null || !configured.containsKey(nav) || !nav.isShown() || Boolean.TRUE.equals(keyboardHidden.get(nav))) return;
         boolean you = Integer.valueOf(NativePages.YOU).equals(selectedTabs.get(nav));
         if (you) {
             int id = recycler.getId();
@@ -149,7 +162,31 @@ final class FloatingBar {
         Runnable pending = scrollIdle.remove(nav);
         if (pending != null) nav.removeCallbacks(pending);
     }
+    private static void updateKeyboard(View nav,View fab,View root) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        android.view.WindowInsets insets = root.getRootWindowInsets();
+        boolean open = insets != null && insets.isVisible(android.view.WindowInsets.Type.ime());
+        boolean previous = Boolean.TRUE.equals(keyboardHidden.get(nav));
+        if (open == previous) {
+            if (open && fab != null && fab.getAlpha() != 0f) fab.setAlpha(0f);
+            return;
+        }
+        keyboardHidden.put(nav,open);
+        cancelIdle(nav);
+        android.animation.ValueAnimator fade = hideAnimations.remove(nav);
+        if (fade != null) fade.cancel();
+        android.animation.ValueAnimator shrink = scrollAnimations.remove(nav);
+        if (shrink != null) shrink.cancel();
+        hidden.put(nav,false);
+        compact.put(nav,false);
+        nav.setScaleX(1f); nav.setScaleY(1f);
+        float density = nav.getResources().getDisplayMetrics().density;
+        nav.setTranslationY(Math.round((open ? 120 : 18)*density));
+        nav.setAlpha(open ? 0f : 1f);
+        if (fab != null) fab.setAlpha(open ? 0f : 1f);
+    }
     private static void animateHidden(View nav,boolean hide) {
+        if (Boolean.TRUE.equals(keyboardHidden.get(nav))) return;
         hidden.put(nav,hide);
         android.animation.ValueAnimator prior = hideAnimations.remove(nav);
         if (prior != null) prior.cancel();
@@ -169,6 +206,7 @@ final class FloatingBar {
         animation.start();
     }
     private static void animateCompact(View nav,boolean smaller) {
+        if (Boolean.TRUE.equals(keyboardHidden.get(nav))) return;
         compact.put(nav,smaller);
         nav.setPivotX(nav.getWidth()/2f);
         nav.setPivotY(nav.getHeight());
@@ -223,7 +261,9 @@ final class FloatingBar {
         desiredFabScale.put(fab,factor);
         if (fab instanceof android.widget.ImageView) {
             android.widget.ImageView image = (android.widget.ImageView)fab;
-            int padding = Math.round(10*density);
+            // Keep the glyph's visual share constant even if the native FAB is
+            // remeasured at a different size after an orientation change.
+            int padding = Math.max(0,Math.round(fab.getWidth()*(44f-26f)/88f));
             if (image.getPaddingLeft()!=padding || image.getPaddingTop()!=padding || image.getPaddingRight()!=padding || image.getPaddingBottom()!=padding) image.setPadding(padding,padding,padding,padding);
             if (image.getScaleType()!=android.widget.ImageView.ScaleType.FIT_CENTER) image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         }
@@ -234,8 +274,10 @@ final class FloatingBar {
         float targetY = navPos[1] + nav.getHeight()*nav.getScaleY()/2f;
         float dx = targetX - (fabPos[0]+size/2f);
         float dy = targetY - (fabPos[1]+size/2f);
-        if (Math.abs(dx)>1) fab.setTranslationX(fab.getTranslationX()+dx);
-        if (Math.abs(dy)>1) fab.setTranslationY(fab.getTranslationY()+dy);
+        float x=fab.getTranslationX()+dx, y=fab.getTranslationY()+dy;
+        desiredFabX.put(fab,x); desiredFabY.put(fab,y);
+        if (Math.abs(dx)>1) fab.setTranslationX(x);
+        if (Math.abs(dy)>1) fab.setTranslationY(y);
     }
     static void pinFab(View fab) {
         if (!desiredFabScale.containsKey(fab)) return;
@@ -254,6 +296,7 @@ final class FloatingBar {
         if (Boolean.TRUE.equals(compact.get(nav))) nav.postDelayed(() -> animateCompact(nav,false),250);
     }
     static Float fabScale(View view) { return desiredFabScale.get(view); }
+    static Float fabTranslation(View view,String axis) { return "X".equals(axis) ? desiredFabX.get(view) : desiredFabY.get(view); }
     static boolean navTouch(Activity activity,android.view.MotionEvent event) {
         View root = activity.getWindow().getDecorView();
         View nav = root.findViewById(root.getResources().getIdentifier("bottom_nav","id",activity.getPackageName()));
@@ -295,15 +338,29 @@ final class FloatingBar {
                 int filled = activity.getResources().getIdentifier("vec_ic_group_wds_filled","drawable",activity.getPackageName());
                 if (outline == 0 || filled == 0) return;
                 android.graphics.drawable.StateListDrawable selector = new android.graphics.drawable.StateListDrawable();
-                selector.addState(new int[]{android.R.attr.state_checked},activity.getDrawable(filled));
-                selector.addState(new int[]{android.R.attr.state_selected},activity.getDrawable(filled));
-                selector.addState(new int[]{},activity.getDrawable(outline));
+                int inset = dp(activity,2);
+                selector.addState(new int[]{android.R.attr.state_checked},new android.graphics.drawable.InsetDrawable(activity.getDrawable(filled),inset));
+                selector.addState(new int[]{android.R.attr.state_selected},new android.graphics.drawable.InsetDrawable(activity.getDrawable(filled),inset));
+                selector.addState(new int[]{},new android.graphics.drawable.InsetDrawable(activity.getDrawable(outline),inset));
                 groupIcons.put(item,selector);
                 icon = selector;
             }
             // Native item handles selected state and icon tint, including animated transitions.
             XposedHelpers.callMethod(item,"setIcon",icon);
         } catch (Throwable ignored) { }
+    }
+    private static void alignUpdatesBadge(Activity activity,View item) {
+        int glyphId = activity.getResources().getIdentifier("navigation_bar_item_icon_view","id",activity.getPackageName());
+        int badgeId = activity.getResources().getIdentifier("bottom_nav_indicator_badge","id",activity.getPackageName());
+        View glyph = item.findViewById(glyphId), badge = item.findViewById(badgeId);
+        if (glyph == null || badge == null || !badge.isShown() || badge.getWidth()==0 || glyph.getWidth()==0) return;
+        int[] g = new int[2], b = new int[2];
+        glyph.getLocationOnScreen(g); badge.getLocationOnScreen(b);
+        // The dot should touch the outside of the status glyph's upper-right edge.
+        float x = g[0]+glyph.getWidth()*glyph.getScaleX()-badge.getWidth()/2f-dp(activity,1);
+        float y = g[1]-badge.getHeight()/2f+dp(activity,2);
+        if (Math.abs(x-b[0])>1) badge.setTranslationX(badge.getTranslationX()+x-b[0]);
+        if (Math.abs(y-b[1])>1) badge.setTranslationY(badge.getTranslationY()+y-b[1]);
     }
     private static void iconOnly(Activity a, View item) {
         try { XposedHelpers.callMethod(item,"setLabelVisibilityMode",2); } catch (Throwable ignored) { }

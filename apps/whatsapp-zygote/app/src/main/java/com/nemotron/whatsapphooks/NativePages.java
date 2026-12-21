@@ -53,6 +53,13 @@ final class NativePages {
                 if (enabled && Integer.valueOf(GROUPS).equals(p.args[0])) p.setResult("Groups");
             }
         });
+        // HomeActivity resolves its real selected fragment using this interface ID.
+        // A separate Groups fragment must advertise the Groups identity as well.
+        XposedHelpers.findAndHookMethod(fragment,"BEJ",new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                if (enabled && role(p.thisObject)==GROUPS) p.setResult(GROUPS);
+            }
+        });
         XposedHelpers.findAndHookMethod(fragment, "A0C", fragment, new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
                 if (enabled && p.getResult() != null && role(p.args[0]) != 0) XposedHelpers.setAdditionalInstanceField(p.getResult(), ROLE, role(p.args[0]));
@@ -69,11 +76,13 @@ final class NativePages {
                 if (enabled) filter(p.args[0], role(p.thisObject));
             }
         });
+        XposedHelpers.findAndHookMethod(fragment,"A1i",new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                if (enabled) filter(p.getResult(),role(p.thisObject));
+            }
+        });
         PageFilters.install(loader,fragment,query);
         try { GroupSearch.installFilterHooks(loader); } catch (Throwable t) { XposedBridge.log("Nemotron: group search unavailable (" + t.getClass().getSimpleName() + ")"); }
-        XposedHelpers.findAndHookMethod(fragment,"onDestroyView",new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam p) { if (enabled && role(p.thisObject)==GROUPS) GroupSearch.unregister(p.thisObject); }
-        });
         Class<?> pager = XposedHelpers.findClass("androidx.viewpager.widget.ViewPager",loader);
         XposedHelpers.findAndHookMethod(pager,"A0K",int.class,int.class,boolean.class,boolean.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {

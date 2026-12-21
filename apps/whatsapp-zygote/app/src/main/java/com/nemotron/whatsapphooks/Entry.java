@@ -57,19 +57,6 @@ public final class Entry implements IXposedHookLoadPackage {
                 } catch (RuntimeException ignored) { }
             }
         });
-        XposedHelpers.findAndHookMethod(View.class, "setBackgroundColor", int.class, new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam param) {
-                View view = (View)param.thisObject;
-                if (supportedBuild && isWhatsApp(view) && isDarkCanvas((Integer)param.args[0])) param.args[0] = Color.BLACK;
-            }
-        });
-        XposedHelpers.findAndHookMethod(View.class, "setBackground", Drawable.class, new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam param) {
-                View view = (View)param.thisObject;
-                Drawable bg = (Drawable)param.args[0];
-                if (supportedBuild && isWhatsApp(view) && bg instanceof ColorDrawable && isDarkCanvas(((ColorDrawable)bg).getColor())) param.args[0] = new ColorDrawable(Color.BLACK);
-            }
-        });
         for (String axis : new String[]{"setScaleX","setScaleY"}) {
             XposedHelpers.findAndHookMethod(View.class,axis,float.class,new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
@@ -85,6 +72,27 @@ public final class Entry implements IXposedHookLoadPackage {
                     View view = (View)XposedHelpers.getObjectField(p.thisObject,"mView");
                     Float scale = FloatingBar.fabScale(view);
                     if (scale != null) p.args[0] = scale;
+                }
+            });
+        }
+        for (String axis : new String[]{"X","Y"}) {
+            XposedHelpers.findAndHookMethod(View.class,"setTranslation"+axis,float.class,new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam p) {
+                    Float position=FloatingBar.fabTranslation((View)p.thisObject,axis);
+                    if (supportedBuild && position!=null) p.args[0]=position;
+                }
+            });
+            XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"translation"+axis,float.class,new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam p) {
+                    View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
+                    Float position=FloatingBar.fabTranslation(view,axis);
+                    if (supportedBuild && position!=null) p.args[0]=position;
+                }
+            });
+            XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"translation"+axis+"By",float.class,new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam p) {
+                    View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
+                    if (supportedBuild && FloatingBar.fabTranslation(view,axis)!=null) p.args[0]=0f;
                 }
             });
         }
@@ -127,31 +135,18 @@ public final class Entry implements IXposedHookLoadPackage {
 
     private static void applyAmoled(Activity activity) {
         try {
+            // Profile previews and transient activities have deliberately
+            // translucent windows. Only recolor the ordinary home surfaces.
+            if (!"com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName())) return;
             activity.getWindow().getDecorView().setBackgroundColor(Color.BLACK);
             int rootId = activity.getResources().getIdentifier("root_view", "id", "com.whatsapp");
             View root = activity.findViewById(rootId);
             if (root != null) root.setBackgroundColor(Color.BLACK);
-            int conversationRootId = activity.getResources().getIdentifier("conversation_root_layout", "id", "com.whatsapp");
-            View conversationRoot = activity.findViewById(conversationRootId);
-            if (conversationRoot != null) conversationRoot.setBackgroundColor(Color.BLACK);
-            int conversationId = activity.getResources().getIdentifier("conversation_layout", "id", "com.whatsapp");
-            View conversation = activity.findViewById(conversationId);
-            if (conversation != null) conversation.setBackgroundColor(Color.BLACK);
-            int wallpaperId = activity.getResources().getIdentifier("conversation_background", "id", "com.whatsapp");
-            View wallpaper = activity.findViewById(wallpaperId);
-            if (wallpaper instanceof android.widget.ImageView) {
-                ((android.widget.ImageView) wallpaper).setImageDrawable(null);
-                wallpaper.setBackgroundColor(Color.BLACK);
-            }
             int dividerId = activity.getResources().getIdentifier("bottom_nav_divider", "id", "com.whatsapp");
             View divider = activity.findViewById(dividerId);
             if (divider != null) divider.setVisibility(View.GONE);
             forceDarkCanvases(activity.getWindow().getDecorView());
         } catch (Throwable t) { de.robv.android.xposed.XposedBridge.log(t); }
-    }
-    private static boolean isWhatsApp(View view) {
-        try { return "com.whatsapp".equals(view.getContext().getPackageName()); }
-        catch (Throwable ignored) { return false; }
     }
     private static boolean isDarkCanvas(int color) {
         return Color.alpha(color) == 255 && Color.red(color) <= 16 && Color.green(color) <= 24 && Color.blue(color) <= 32;
