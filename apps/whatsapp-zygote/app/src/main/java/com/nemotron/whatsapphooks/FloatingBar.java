@@ -95,7 +95,7 @@ final class FloatingBar {
         GradientDrawable bg = new GradientDrawable(); bg.setColor(0xff191b1d); bg.setCornerRadius(dp(a,32));
         nav.setBackground(bg);
         nav.setElevation(dp(a,8));
-        nav.setTranslationY(dp(a,21));
+        nav.setTranslationY(dp(a,24));
         nav.setClipChildren(false); nav.setClipToPadding(false);
         menu.setClipChildren(false); menu.setClipToPadding(false);
         menu.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> spread(nav,menu,ordered));
@@ -181,7 +181,7 @@ final class FloatingBar {
         compact.put(nav,false);
         nav.setScaleX(1f); nav.setScaleY(1f);
         float density = nav.getResources().getDisplayMetrics().density;
-        nav.setTranslationY(Math.round((open ? 120 : 21)*density));
+        nav.setTranslationY(Math.round((open ? 120 : 24)*density));
         nav.setAlpha(open ? 0f : 1f);
         if (fab != null) fab.setAlpha(open ? 0f : 1f);
     }
@@ -191,7 +191,7 @@ final class FloatingBar {
         android.animation.ValueAnimator prior = hideAnimations.remove(nav);
         if (prior != null) prior.cancel();
         float density = nav.getResources().getDisplayMetrics().density;
-        float base = Math.round(21*density);
+        float base = Math.round(24*density);
         float startY = nav.getTranslationY();
         float targetY = hide ? base+nav.getHeight()+Math.round(40*density) : base;
         android.animation.ValueAnimator animation = android.animation.ValueAnimator.ofFloat(nav.getAlpha(),hide ? 0f : 1f);
