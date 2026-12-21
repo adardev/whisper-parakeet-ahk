@@ -106,8 +106,15 @@ final class ConversationChrome {
             ((ViewGroup)bannerContent).setClipToPadding(false);
         }
         if (readOnlyContainer instanceof ViewGroup) {
-            ((ViewGroup)readOnlyContainer).setClipChildren(false);
-            ((ViewGroup)readOnlyContainer).setClipToPadding(false);
+            ViewGroup readOnlyGroup=(ViewGroup)readOnlyContainer;
+            readOnlyGroup.setClipChildren(false);
+            readOnlyGroup.setClipToPadding(false);
+            // The native footer has an anonymous, full-width hairline above its content.
+            for (int i=0;i<readOnlyGroup.getChildCount();i++) {
+                View child=readOnlyGroup.getChildAt(i);
+                if (child.getClass()==View.class && child.getHeight()>0 && child.getHeight()<=dp(child,2)
+                        && child.getWidth()==readOnlyGroup.getWidth()) child.setVisibility(View.GONE);
+            }
         }
         if (readOnlyContent instanceof ViewGroup) {
             ((ViewGroup)readOnlyContent).setClipChildren(false);
