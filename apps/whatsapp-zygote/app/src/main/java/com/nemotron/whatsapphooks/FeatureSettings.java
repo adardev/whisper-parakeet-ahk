@@ -4,18 +4,15 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.view.Menu;
-import android.view.MenuItem;
+import android.view.View;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
-import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedHelpers;
 
-/** Private, local settings exposed from WhatsApp's own overflow menu. */
+/** Private, local settings available from a long-press on Home's overflow button. */
 final class FeatureSettings {
-    private static final int MENU_ID = 0x6e6d0001;
     private static final String PREFS = "nemotron_features_v1";
     static final String ADS = "hide_ads";
     static final String MESSAGES = "retain_deleted_messages";
@@ -26,23 +23,15 @@ final class FeatureSettings {
     static void initialize(Context context) {
         prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
+    static void bindEntry(Activity activity,View root) {
+        int id = activity.getResources().getIdentifier("menuitem_overflow","id",activity.getPackageName());
+        View more = id == 0 ? null : root.findViewById(id);
+        if (more == null || XposedHelpers.getAdditionalInstanceField(more,"nemotron.settings.entry") != null) return;
+        XposedHelpers.setAdditionalInstanceField(more,"nemotron.settings.entry",true);
+        more.setOnLongClickListener(view -> { show(activity); return true; });
+    }
     static boolean enabled(String key) {
         return prefs != null && prefs.getBoolean(key, true);
-    }
-    static void installMenu(ClassLoader loader) {
-        Class<?> home = XposedHelpers.findClass("com.whatsapp.home.ui.HomeActivity", loader);
-        XC_MethodHook menuHook = new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam p) {
-                Menu menu = (Menu)p.args[0];
-                if (menu.findItem(MENU_ID) != null) return;
-                Activity activity = (Activity)p.thisObject;
-                MenuItem item = menu.add(Menu.NONE, MENU_ID, Menu.NONE, "Nemotron");
-                item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
-                item.setOnMenuItemClickListener(ignored -> { show(activity); return true; });
-            }
-        };
-        XposedHelpers.findAndHookMethod(home,"onCreateOptionsMenu",Menu.class,menuHook);
-        XposedHelpers.findAndHookMethod(home,"onPrepareOptionsMenu",Menu.class,menuHook);
     }
     private static void show(Activity activity) {
         LinearLayout content = new LinearLayout(activity);

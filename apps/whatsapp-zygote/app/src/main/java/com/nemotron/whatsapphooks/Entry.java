@@ -38,7 +38,6 @@ public final class Entry implements IXposedHookLoadPackage {
         installFeature("Updates ads",() -> UpdatesAds.install(loader));
         installFeature("deleted messages",() -> RetainedItems.installMessages(loader));
         installFeature("deleted statuses",() -> RetainedItems.installStatuses(loader));
-        installFeature("settings menu",() -> FeatureSettings.installMenu(loader));
         installFeature("visual hooks",Entry::installVisualHooks);
     }
     private static void installFeature(String name,Runnable action) {
@@ -120,6 +119,7 @@ public final class Entry implements IXposedHookLoadPackage {
                 XposedHelpers.setAdditionalInstanceField(root,"nemotron.layout.listener",true);
                 root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
                     applyAmoled(activity);
+                    FeatureSettings.bindEntry(activity,root);
                     for (String name : new String[]{"fab_third", "extended_mini_fab"}) {
                         int id = activity.getResources().getIdentifier(name, "id", "com.whatsapp");
                         View button = root.findViewById(id);
