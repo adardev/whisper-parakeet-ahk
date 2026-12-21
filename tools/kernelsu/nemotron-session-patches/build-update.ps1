@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$SettingsCandidateApk,
     [Parameter(Mandatory = $true)][string]$DialerCandidateApk,
     [string]$AndroidAutoCandidateApk = (Join-Path $PSScriptRoot '..\..\..\artifacts\android-auto-rail\android-auto-18.1.164344-rail-1dp.apk'),
-    [string]$OutputZip = (Join-Path $env:TEMP 'nemotron-session-patches-v1.10.2.zip'),
+    [string]$OutputZip = (Join-Path $env:TEMP 'nemotron-session-patches-v1.11.3.zip'),
     [string]$CoreApk,
     [string]$WazeCandidateApk,
     [string]$SystemUiCandidateApk,
@@ -59,8 +59,8 @@ try {
         $managedProp = @(
             'id=nemotron-session-patches'
             'name=Nemotron'
-            'version=1.11.2'
-            'versionCode=25'
+            'version=1.11.3'
+            'versionCode=26'
             'author=Nemotron'
             'description=Nemotron Core, system automation and boot patches managed by KernelSU.'
         )

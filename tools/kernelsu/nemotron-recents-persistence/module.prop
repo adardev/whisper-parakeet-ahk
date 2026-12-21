@@ -1,0 +1,6 @@
+id=nemotron-recents-persistence
+name=Nemotron Recents Persistence
+version=1.0.0
+versionCode=1
+author=Nemotron
+description=Reapplies the verified One UI Home Recents patch in Zygote after every boot.
