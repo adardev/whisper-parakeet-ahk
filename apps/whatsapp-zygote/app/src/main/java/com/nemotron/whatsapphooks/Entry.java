@@ -1,6 +1,8 @@
 package com.nemotron.whatsapphooks;
 
 import android.app.Activity;
+import android.app.Application;
+import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
 import android.graphics.Color;
@@ -15,7 +17,35 @@ public final class Entry implements IXposedHookLoadPackage {
     private static volatile boolean supportedBuild;
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
         if (!"com.whatsapp".equals(p.packageName) || !"com.whatsapp".equals(p.processName)) return;
-        try { NativePages.install(p.classLoader); } catch (Throwable t) { de.robv.android.xposed.XposedBridge.log(t); }
+        XposedHelpers.findAndHookMethod(Application.class,"attach",Context.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                Context context = (Context)param.args[0];
+                if (context == null || !"com.whatsapp".equals(context.getPackageName())) return;
+                initialize(context,p.classLoader);
+            }
+        });
+    }
+    private static boolean attempted;
+    private static synchronized void initialize(Context context,ClassLoader loader) {
+        if (attempted) return;
+        attempted = true;
+        try { supportedBuild = "2.26.49.97".equals(context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName); }
+        catch (Throwable ignored) { supportedBuild = false; }
+        if (!supportedBuild) { de.robv.android.xposed.XposedBridge.log("Nemotron: unsupported WhatsApp build; hooks skipped"); return; }
+        installFeature("settings storage",() -> FeatureSettings.initialize(context));
+        installFeature("retention metadata",() -> RetainedItems.initialize(context));
+        installFeature("native navigation",() -> NativePages.install(loader));
+        installFeature("Updates ads",() -> UpdatesAds.install(loader));
+        installFeature("deleted messages",() -> RetainedItems.installMessages(loader));
+        installFeature("deleted statuses",() -> RetainedItems.installStatuses(loader));
+        installFeature("settings menu",() -> FeatureSettings.installMenu(loader));
+        installFeature("visual hooks",Entry::installVisualHooks);
+    }
+    private static void installFeature(String name,Runnable action) {
+        try { action.run(); de.robv.android.xposed.XposedBridge.log("Nemotron: " + name + " ready"); }
+        catch (Throwable t) { de.robv.android.xposed.XposedBridge.log("Nemotron: " + name + " unavailable (" + t.getClass().getSimpleName() + ")"); }
+    }
+    private static void installVisualHooks() {
         XposedHelpers.findAndHookMethod(View.class, "setVisibility", int.class, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View view = (View) param.thisObject;
@@ -66,18 +96,17 @@ public final class Entry implements IXposedHookLoadPackage {
         XposedHelpers.findAndHookMethod(Activity.class,"dispatchTouchEvent",android.view.MotionEvent.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 Activity activity = (Activity)p.thisObject;
-                if (supportedBuild && "com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName()) && FloatingBar.navTouch(activity,(android.view.MotionEvent)p.args[0])) p.setResult(true);
+                if (supportedBuild && NativePages.enabled && "com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName()) && FloatingBar.navTouch(activity,(android.view.MotionEvent)p.args[0])) p.setResult(true);
             }
         });
         XposedHelpers.findAndHookMethod(Activity.class, "onResume", new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 Activity activity = (Activity) param.thisObject;
                 if (!"com.whatsapp".equals(activity.getPackageName())) return;
-                try { supportedBuild = "2.26.49.97".equals(activity.getPackageManager().getPackageInfo("com.whatsapp", 0).versionName); }
-                catch (Throwable ignored) { supportedBuild = false; }
-                if (!supportedBuild) { de.robv.android.xposed.XposedBridge.log("Nemotron WhatsApp Hooks disabled: unsupported WhatsApp version"); return; }
+                if (!supportedBuild) return;
                 applyAmoled(activity);
-                if (!"com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName())) return;
+                ConversationChrome.bind(activity);
+                if (!NativePages.enabled || !"com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName())) return;
                 View root = activity.getWindow().getDecorView();
                 if (XposedHelpers.getAdditionalInstanceField(root,"nemotron.layout.listener") == null) {
                 XposedHelpers.setAdditionalInstanceField(root,"nemotron.layout.listener",true);

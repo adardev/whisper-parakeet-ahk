@@ -20,13 +20,6 @@ final class NativePages {
         Class<?> query = XposedHelpers.findClass("X.1Km", loader);
         Class<?> controller = XposedHelpers.findClass("X.1b1", loader);
         Class<?> adapter = XposedHelpers.findClass("X.1Lm", loader);
-        Class<?> home = XposedHelpers.findClass("com.whatsapp.home.ui.HomeActivity", loader);
-        XposedHelpers.findAndHookMethod(home, "onCreate", Bundle.class, new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam p) {
-                try { Activity a = (Activity)p.thisObject; enabled = "2.26.49.97".equals(a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName); }
-                catch (Throwable t) { enabled = false; }
-            }
-        });
         XposedHelpers.findAndHookMethod("X.12r", loader, "A06", new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
                 if (!enabled || !(p.getResult() instanceof List)) return;
@@ -46,13 +39,13 @@ final class NativePages {
                 int tab = (Integer)XposedHelpers.callMethod(activity, "A4n", p.args[0]);
                 if (tab != GROUPS) return;
                 Object page = XposedHelpers.newInstance(fragment);
-                XposedHelpers.setAdditionalInstanceField(page, ROLE, GROUPS);
+                markPage(page,GROUPS);
                 p.setResult(page);
                 XposedBridge.log("Nemotron created independent Groups fragment");
             }
             @Override protected void afterHookedMethod(MethodHookParam p) {
                 if (enabled && fragment.isInstance(p.getResult()) && XposedHelpers.getAdditionalInstanceField(p.getResult(), ROLE) == null)
-                    XposedHelpers.setAdditionalInstanceField(p.getResult(), ROLE, CHATS);
+                    markPage(p.getResult(),CHATS);
             }
         });
         XposedHelpers.findAndHookMethod(adapter, "A0P", int.class, new XC_MethodHook() {
@@ -76,7 +69,8 @@ final class NativePages {
                 if (enabled) filter(p.args[0], role(p.thisObject));
             }
         });
-        GroupSearch.installFilterHooks(loader);
+        PageFilters.install(loader,fragment,query);
+        try { GroupSearch.installFilterHooks(loader); } catch (Throwable t) { XposedBridge.log("Nemotron: group search unavailable (" + t.getClass().getSimpleName() + ")"); }
         XposedHelpers.findAndHookMethod(fragment,"onDestroyView",new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) { if (enabled && role(p.thisObject)==GROUPS) GroupSearch.unregister(p.thisObject); }
         });
@@ -91,6 +85,14 @@ final class NativePages {
                 if (old == null) return;
                 Object current = XposedHelpers.callMethod(p.thisObject,"getCurrentItem");
                 if (!old.equals(current)) XposedBridge.log("Nemotron pager selected " + old + " -> " + current);
+            }
+        });
+        XposedHelpers.findAndHookMethod(View.class,"onScrollChanged",int.class,int.class,int.class,int.class,new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                View view = (View)p.thisObject;
+                if (!enabled || view.getId() == View.NO_ID) return;
+                int dy = (Integer)p.args[1] - (Integer)p.args[3];
+                if (dy != 0 && (view instanceof android.widget.ScrollView || view.getClass().getName().contains("NestedScrollView"))) FloatingBar.onScroll(view,dy);
             }
         });
         Class<?> recycler = XposedHelpers.findClass("androidx.recyclerview.widget.RecyclerView",loader);
@@ -117,10 +119,22 @@ final class NativePages {
                 });
             }
         });
+        enabled = true;
+    }
+    private static void markPage(Object page,int role) {
+        XposedHelpers.setAdditionalInstanceField(page,ROLE,role);
+        try {
+            Bundle args = (Bundle)XposedHelpers.callMethod(page,"getArguments");
+            if (args == null) args = new Bundle();
+            args.putInt(ROLE,role);
+            XposedHelpers.callMethod(page,"setArguments",args);
+        } catch (Throwable ignored) { }
     }
     static int role(Object page) {
+        if (page == null) return 0;
         Object role = XposedHelpers.getAdditionalInstanceField(page, ROLE);
         if (role instanceof Integer) return (Integer)role;
+        try { Bundle args = (Bundle)XposedHelpers.callMethod(page,"getArguments"); if (args != null && args.containsKey(ROLE)) return args.getInt(ROLE); } catch (Throwable ignored) { }
         try { String tag = (String)XposedHelpers.getObjectField(page, "mTag"); if (tag != null && tag.endsWith(":600")) return GROUPS; if (tag != null && tag.endsWith(":200")) return CHATS; }
         catch (Throwable ignored) { }
         return 0;

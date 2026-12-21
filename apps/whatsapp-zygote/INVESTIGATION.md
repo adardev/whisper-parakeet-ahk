@@ -14,6 +14,22 @@ This standalone LSPosed module is scoped to the stock `com.whatsapp` process. Th
 
 The native conversation filters, Meta AI/Muse buttons and bottom-nav divider are hidden. Dark page canvases use pure black. In conversation screens the decorative wallpaper is cleared, while images and message bubbles remain available. The Groups unread badge currently counts markers on bound group list rows when Groups is selected; this remains a partial unread count, not a full account-wide total.
 
+### Version 0.2
+
+`PageFilters.java` enforces each fragment's saved role on native query assignment, controller results, direct model refresh (`A1m`), asynchronous filter results and adapter publication. The final adapter checks native conversation JIDs, preserving structural rows and filtering the actual conversation model. Fragment arguments preserve the role after recreation. Normal private conversations use user JIDs and group conversations use group JIDs. This addresses actions that reset the query to All.
+
+Groups uses the native two-person WDS outline and selected vector. Its glyph is scaled slightly smaller to match the other icons. On You, the native settings scroll view triggers a 220ms downward translation and fade instead of scaling. Reverse scrolling, 1.1 seconds of inactivity or changing pages restores the bar. The other pages retain their existing compact animation.
+
+`ConversationChrome.java` draws two rounded areas behind the existing conversation contact and action menu, hides the native back-arrow view on the normal conversation toolbar, and clears the full-width composer backgrounds. It extends the native conversation list by the toolbar and visible composer dimensions where the expected layout is present, retaining padding for the first and last messages. Native contact, call, overflow, message editor and send controls remain in their original view hierarchy. Conversation search and additional native footer controls retain their own layout. Validate private, group, community, search, keyboard and reply states on-device before considering the layout finished.
+
+### Updates and retained items
+
+The module's own **Nemotron** entry in WhatsApp's overflow menu exposes three local toggles. `UpdatesAds.java` uses the original Wamo eligibility and insertion paths to suppress status ads and promotional channels. `RetainedItems.java` recognizes incoming revoke events for existing normal messages and personal statuses. It uses the existing native storage, labels retained items Deleted, and stores hashed identifiers for labels in private app preferences. Own deletions and normal status expiry follow their original paths. View-once media and missing original content are excluded. The module does not transmit or export messages.
+
+The supported build is exactly 2.26.49.97. Feature registration is independent and version-gated during application attachment. The anti-revoke approach was researched against [WaEnhancer](https://github.com/Waenhancer-Dev/WaEnhancer/tree/638085265e92a549660ba6ab28f166ee33749e9f), with implementation using the inspected original target APK interfaces.
+
+Device checks on 2026-12-21 confirmed all feature hooks registered with LSPosed, both page roles initialized, known personal rows appeared without known groups on cold start, and You's downward fade began on a native settings scroll. The final size adjustment was installed and hook registration succeeded again. End-to-end ad delivery, actual incoming revoke events and the updated conversation chrome across all variants remain unverified. No test messages were sent.
+
 ## Build and install
 
 From this directory, configure the installed Android SDK and JDK 17, then run:

@@ -16,6 +16,9 @@ import de.robv.android.xposed.XposedHelpers;
 final class FloatingBar {
     private static final WeakHashMap<View, Boolean> configured = new WeakHashMap<>();
     private static final WeakHashMap<View,Runnable> scrollIdle = new WeakHashMap<>();
+    private static final WeakHashMap<View,Integer> selectedTabs = new WeakHashMap<>();
+    private static final WeakHashMap<View,Boolean> hidden = new WeakHashMap<>();
+    private static final WeakHashMap<View,android.animation.ValueAnimator> hideAnimations = new WeakHashMap<>();
     private static final WeakHashMap<View,Boolean> compact = new WeakHashMap<>();
     private static final WeakHashMap<View,android.animation.ValueAnimator> scrollAnimations = new WeakHashMap<>();
     private static final WeakHashMap<View,android.animation.ValueAnimator> alignAnimations = new WeakHashMap<>();
@@ -46,6 +49,7 @@ final class FloatingBar {
         if (chats == null || groups == null || updates == null || you == null) return;
         if (calls != null) calls.setVisibility(View.GONE);
         rename(groups);
+        installGroupIcon(a,groups);
         if (!"Groups".contentEquals(groups.getContentDescription() == null ? "" : groups.getContentDescription())) groups.setContentDescription("Groups");
         int selected = XposedHelpers.getIntField(a, "A01");
         setSectionTitle(root, selected == NativePages.GROUPS ? "Groups" : "WhatsApp");
@@ -57,6 +61,12 @@ final class FloatingBar {
         if (divider != null && divider.getVisibility() != View.GONE) divider.setVisibility(View.GONE);
         int fabId = a.getResources().getIdentifier("fab", "id", a.getPackageName());
         View fab = root.findViewById(fabId);
+        Integer previous = selectedTabs.put(nav,selected);
+        if (previous != null && previous != selected) {
+            cancelIdle(nav);
+            if (Boolean.TRUE.equals(hidden.get(nav))) animateHidden(nav,false);
+            if (Boolean.TRUE.equals(compact.get(nav))) animateCompact(nav,false);
+        }
         if (configured.containsKey(nav)) alignCluster(nav, fab, selected != NativePages.YOU);
         if (configured.containsKey(nav)) return;
         configured.put(nav, true);
@@ -109,20 +119,54 @@ final class FloatingBar {
         }
     }
     static void onScroll(View recycler,int dy) {
-        if (recycler.getId() != android.R.id.list || !recycler.isShown() || !recycler.isAttachedToWindow()) return;
+        if (dy == 0 || !recycler.isShown() || !recycler.isAttachedToWindow()) return;
         View root = recycler.getRootView();
         int navId = root.getResources().getIdentifier("bottom_nav","id",root.getContext().getPackageName());
         View nav = root.findViewById(navId);
         if (nav == null || !configured.containsKey(nav) || !nav.isShown()) return;
-        Runnable pending = scrollIdle.remove(nav);
-        if (pending != null) nav.removeCallbacks(pending);
+        boolean you = Integer.valueOf(NativePages.YOU).equals(selectedTabs.get(nav));
+        if (you) {
+            int id = recycler.getId();
+            int settings = root.getResources().getIdentifier("settings_scroll_view","id",root.getContext().getPackageName());
+            int nested = root.getResources().getIdentifier("settings_nested_scroll_view","id",root.getContext().getPackageName());
+            if (id == View.NO_ID || (id != settings && id != nested)) return;
+        } else if (recycler.getId() != android.R.id.list) return;
+        cancelIdle(nav);
         boolean next = dy > 0;
-        if (!Boolean.valueOf(next).equals(compact.get(nav))) animateCompact(nav,next);
+        if (you) {
+            if (next != Boolean.TRUE.equals(hidden.get(nav))) animateHidden(nav,next);
+        } else if (next != Boolean.TRUE.equals(compact.get(nav))) animateCompact(nav,next);
         if (next) {
-            Runnable idle = () -> animateCompact(nav,false);
+            Runnable idle = () -> {
+                scrollIdle.remove(nav);
+                if (you) animateHidden(nav,false); else animateCompact(nav,false);
+            };
             scrollIdle.put(nav,idle);
             nav.postDelayed(idle,1100);
         }
+    }
+    private static void cancelIdle(View nav) {
+        Runnable pending = scrollIdle.remove(nav);
+        if (pending != null) nav.removeCallbacks(pending);
+    }
+    private static void animateHidden(View nav,boolean hide) {
+        hidden.put(nav,hide);
+        android.animation.ValueAnimator prior = hideAnimations.remove(nav);
+        if (prior != null) prior.cancel();
+        float density = nav.getResources().getDisplayMetrics().density;
+        float base = Math.round(18*density);
+        float startY = nav.getTranslationY();
+        float targetY = hide ? base+nav.getHeight()+Math.round(40*density) : base;
+        android.animation.ValueAnimator animation = android.animation.ValueAnimator.ofFloat(nav.getAlpha(),hide ? 0f : 1f);
+        hideAnimations.put(nav,animation);
+        animation.setDuration(220);
+        animation.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        animation.addUpdateListener(value -> {
+            float fraction = value.getAnimatedFraction();
+            nav.setAlpha((Float)value.getAnimatedValue());
+            nav.setTranslationY(startY+(targetY-startY)*fraction);
+        });
+        animation.start();
     }
     private static void animateCompact(View nav,boolean smaller) {
         compact.put(nav,smaller);
@@ -205,14 +249,16 @@ final class FloatingBar {
     }
     static void resume(View root) {
         View nav = root.findViewById(root.getResources().getIdentifier("bottom_nav","id",root.getContext().getPackageName()));
-        if (nav != null && Boolean.TRUE.equals(compact.get(nav))) nav.postDelayed(() -> animateCompact(nav,false),250);
+        if (nav == null) return;
+        if (Boolean.TRUE.equals(hidden.get(nav))) nav.postDelayed(() -> animateHidden(nav,false),250);
+        if (Boolean.TRUE.equals(compact.get(nav))) nav.postDelayed(() -> animateCompact(nav,false),250);
     }
     static Float fabScale(View view) { return desiredFabScale.get(view); }
     static boolean navTouch(Activity activity,android.view.MotionEvent event) {
         View root = activity.getWindow().getDecorView();
         View nav = root.findViewById(root.getResources().getIdentifier("bottom_nav","id",activity.getPackageName()));
         View[] items = navTargets.get(nav);
-        if (items == null || !nav.isShown()) return false;
+        if (items == null || !nav.isShown() || nav.getAlpha() < 0.05f) return false;
         int action = event.getActionMasked();
         if (action == android.view.MotionEvent.ACTION_DOWN) {
             pressedTab.remove(activity);
@@ -240,6 +286,25 @@ final class FloatingBar {
         int[] xy = new int[2]; view.getLocationOnScreen(xy);
         return event.getRawX()>=xy[0] && event.getRawX()<xy[0]+view.getWidth()*view.getScaleX() && event.getRawY()>=xy[1] && event.getRawY()<xy[1]+view.getHeight()*view.getScaleY();
     }
+    private static final WeakHashMap<View,android.graphics.drawable.Drawable> groupIcons = new WeakHashMap<>();
+    private static void installGroupIcon(Activity activity,View item) {
+        try {
+            android.graphics.drawable.Drawable icon = groupIcons.get(item);
+            if (icon == null) {
+                int outline = activity.getResources().getIdentifier("vec_ic_group_wds","drawable",activity.getPackageName());
+                int filled = activity.getResources().getIdentifier("vec_ic_group_wds_filled","drawable",activity.getPackageName());
+                if (outline == 0 || filled == 0) return;
+                android.graphics.drawable.StateListDrawable selector = new android.graphics.drawable.StateListDrawable();
+                selector.addState(new int[]{android.R.attr.state_checked},activity.getDrawable(filled));
+                selector.addState(new int[]{android.R.attr.state_selected},activity.getDrawable(filled));
+                selector.addState(new int[]{},activity.getDrawable(outline));
+                groupIcons.put(item,selector);
+                icon = selector;
+            }
+            // Native item handles selected state and icon tint, including animated transitions.
+            XposedHelpers.callMethod(item,"setIcon",icon);
+        } catch (Throwable ignored) { }
+    }
     private static void iconOnly(Activity a, View item) {
         try { XposedHelpers.callMethod(item,"setLabelVisibilityMode",2); } catch (Throwable ignored) { }
         int labelId = a.getResources().getIdentifier("navigation_bar_item_labels_group", "id", a.getPackageName());
@@ -248,7 +313,10 @@ final class FloatingBar {
         int iconId = a.getResources().getIdentifier("navigation_bar_item_icon_container", "id", a.getPackageName());
         View icon = item.findViewById(iconId);
         View glyph = item.findViewById(a.getResources().getIdentifier("navigation_bar_item_icon_view","id",a.getPackageName()));
-        if (glyph != null) { glyph.setScaleX(1.12f); glyph.setScaleY(1.12f); }
+        if (glyph != null) {
+            float scale = "Groups".contentEquals(item.getContentDescription()) ? 0.96f : 1.12f;
+            glyph.setScaleX(scale); glyph.setScaleY(scale);
+        }
         if (icon != null) {
             Runnable center = () -> {
                 if (item.getHeight() > 0 && icon.getHeight() > 0 && item.getParent() instanceof View) {
