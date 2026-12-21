@@ -24,6 +24,8 @@ Groups uses the native two-person WDS outline and selected vector. Its glyph is 
 
 The conversation's banner container is transparent so wallpaper and messages extend behind the floating toolbar. The contact capsule width animates over 180ms as its visible name or status changes. The native pinned-message banner is brought above the overlapping toolbar as an inset rounded surface and moved below it if necessary. Only the floating `date_divider_header` is moved below the toolbar and any visible pinned banner. Inline `conversation_row_date_divider` views keep their native position within each message row to avoid covering the message. The read-only group footer (`read_only_chat_info`, including the “Only admins can send messages” notice) is styled as a rounded floating surface 5dp above the bottom edge of the actual footer. Native action icons keep WhatsApp's enabled/disabled tint.
 
+The conversation `WDSToolbar` draws its own hairline in `onDraw`. Its native divider visibility is set to `GONE` while the floating contact and action capsules are active, and restored when the native toolbar is restored.
+
 `ViewOnceCopies.java` hooks the supported native View Once viewer close path, resolves its message key and copies locally available received image, video or audio media into `Downloads/Nemotron View Once`. Already-opened items cannot be recovered if WhatsApp has already removed their local media file.
 
 ### Updates and retained items

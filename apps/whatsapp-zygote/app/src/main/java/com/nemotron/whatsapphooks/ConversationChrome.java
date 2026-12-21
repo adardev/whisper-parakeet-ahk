@@ -48,6 +48,7 @@ final class ConversationChrome {
             if (toolbar.getBackground() != chrome) toolbar.setBackground(chrome);
             clear(contact);
             clear(header);
+            chrome.hideDivider();
             View nameHolder=find(contact,"conversation_contact_name_holder");
             if (nameHolder==null) nameHolder=contact;
             ((ViewGroup)toolbar).setClipChildren(false); ((ViewGroup)toolbar).setClipToPadding(false);
@@ -75,6 +76,7 @@ final class ConversationChrome {
             toolbar.setBackground(chrome.original);
             toolbar.setPaddingRelative(chrome.startPadding,toolbar.getPaddingTop(),chrome.endPadding,toolbar.getPaddingBottom());
             chrome.restoreNavigationIcon();
+            chrome.restoreDivider();
             resetPillPosition(contact);
             resetPillPosition(find(toolbar,"conversation_contact_photo"));
             View actionMenu=findActionMenu((ViewGroup)toolbar);
@@ -429,6 +431,7 @@ final class ConversationChrome {
         final Drawable original;
         final int startPadding, endPadding;
         Drawable navigationIcon;
+        Object originalDividerVisibility;
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final RectF bounds = new RectF();
         float animatedLeft=Float.NaN,animatedRight=Float.NaN,targetLeft=Float.NaN,targetRight=Float.NaN;
@@ -452,6 +455,25 @@ final class ConversationChrome {
                 if (navigationIcon != null && XposedHelpers.callMethod(toolbar,"getNavigationIcon")==null)
                     XposedHelpers.callMethod(toolbar,"setNavigationIcon",new Class<?>[]{Drawable.class},navigationIcon);
             } catch (Throwable ignored) { }
+        }
+        void hideDivider() {
+            try {
+                Object current=XposedHelpers.callMethod(toolbar,"getDividerVisibility");
+                if (!(current instanceof Enum) || "GONE".equals(((Enum<?>)current).name())) return;
+                for (Object value:current.getClass().getEnumConstants()) {
+                    if ("GONE".equals(((Enum<?>)value).name())) {
+                        originalDividerVisibility=current;
+                        XposedHelpers.callMethod(toolbar,"setDividerVisibility",value);
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) { }
+        }
+        void restoreDivider() {
+            if (originalDividerVisibility==null) return;
+            try { XposedHelpers.callMethod(toolbar,"setDividerVisibility",originalDividerVisibility); }
+            catch (Throwable ignored) { }
+            originalDividerVisibility=null;
         }
         @Override public void draw(Canvas canvas) {
             View actions = null;
