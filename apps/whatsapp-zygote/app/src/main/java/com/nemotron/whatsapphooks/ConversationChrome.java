@@ -153,14 +153,27 @@ final class ConversationChrome {
             int topMargin=originalTop-top;
             boolean changed=params.topMargin!=topMargin;
             if (changed) params.topMargin=topMargin;
-            // Extend beneath the composer while preserving the keyboard, reply
-            // previews, recording controls and other native footer panels.
-            if (entry != null && container != null && params.getRule(RelativeLayout.ABOVE) == container.getId()) {
+            int anchorId=params.getRule(RelativeLayout.ABOVE);
+            boolean aboveFooter=footer!=null && anchorId==footer.getId();
+            boolean aboveComposer=container!=null && anchorId==container.getId();
+            // A read-only footer has no composer, but its entire height is available
+            // for scrolling behind the notice. Keep equivalent bottom list padding
+            // so the final message can still be read above the pill.
+            if (normal && aboveFooter && readOnlyContainer!=null && readOnlyContainer.isShown()) {
+                bottom=footer.getHeight();
+                footer.setElevation(dp(footer,17));
+            } else if (entry!=null && aboveComposer) {
                 bottom = entry.isShown() ? Math.min(entry.getHeight(),dp(entry,60)) : 0;
-                if (params.bottomMargin != -bottom) { params.bottomMargin = -bottom; changed=true; }
             }
+            Integer originalBottom=(Integer)XposedHelpers.getAdditionalInstanceField(content,"nemotron.conversation.list.base.bottom.margin");
+            if (originalBottom==null) {
+                originalBottom=params.bottomMargin;
+                XposedHelpers.setAdditionalInstanceField(content,"nemotron.conversation.list.base.bottom.margin",originalBottom);
+            }
+            int bottomMargin=originalBottom-bottom;
+            if (params.bottomMargin!=bottomMargin) { params.bottomMargin=bottomMargin; changed=true; }
             if (changed) content.setLayoutParams(params);
-            if (top>0) unclipAncestors(content,conversation);
+            if (top>0 || bottom>0) unclipAncestors(content,conversation);
         }
         int[] base = listInsets.get(list);
         if (base == null) {
