@@ -231,6 +231,9 @@ class Fit3TileService : AppFreezeTileService() {
                     // restarted in the background. The on path restores it
                     // before enabling Bluetooth or requesting reconnection.
                     if (!hasConnectedBluetoothPeripherals()) {
+                        if (!RootShellManager.stopSamsungAccessory(applicationContext)) {
+                            throw IllegalStateException("No se pudo soltar Samsung Accessory antes de ocultarlo")
+                        }
                         check(RootShellManager.hideApp(SAMSUNG_ACCESSORY_PACKAGE)) {
                             "No se pudo desactivar Samsung Accessory después de desconectar Fit3"
                         }
@@ -293,6 +296,7 @@ class Fit3TileService : AppFreezeTileService() {
                     }
                     preferences.edit().putBoolean(KEY_CONNECTION_ENABLED, false).apply()
                     Log.i(TAG, "Apagado completado: subidaConfirmada=$uploaded, Fit3 desconectada; Samsung Health, Fit3 Plugin y Smart Fit ocultos sin deshabilitar sus permisos; Galaxy Wearable queda bajo control manual; SAP pausado cuando no hay otros periféricos")
+                    showMessage("Fit3 desconectada. Samsung Health quedó pausado y Galaxy Wearable sigue bajo control manual.")
                 } else {
                     // Restore packages before waking Samsung's background
                     // health receiver, which initializes its own HostManager.
@@ -367,11 +371,6 @@ class Fit3TileService : AppFreezeTileService() {
                         showMessage("No se pudo iniciar Fit3 Plugin para conectar la pulsera")
                         return@Thread
                     }
-                    if (!startSamsungHostManager()) {
-                        disableBluetoothWhenIdle("Samsung HostManager could not start")
-                        showMessage("No se pudo iniciar Samsung Wearable para conectar Fit3")
-                        return@Thread
-                    }
                     if (!sendWatchRequest(CONNECT_ACTION, device.address)) {
                         Log.e(TAG, "Samsung Wearable no aceptó la solicitud de conexión")
                         disableBluetoothWhenIdle("Samsung rejected the Fit3 connect request")
@@ -385,6 +384,7 @@ class Fit3TileService : AppFreezeTileService() {
                         showMessage("Fit3 sigue sin conexión. Comprueba que la pulsera esté cerca y encendida")
                     } else {
                         preferences.edit().putBoolean(KEY_CONNECTION_ENABLED, true).apply()
+                        showMessage("Fit3 conectada. Samsung Health y Fit3 Plugin están disponibles para sincronizar.")
                     }
                 }
             } catch (t: Throwable) {
@@ -500,22 +500,14 @@ class Fit3TileService : AppFreezeTileService() {
 
     private fun startFit3Connection(): Boolean {
         // Ask Samsung's SDK receiver to initialize its Health Connect capability.
-        // This is not itself a Bluetooth connect request; HostManager must be
-        // started and ACTION_HM_REQUEST_CONNECT sent separately below.
+        // This is not itself a Bluetooth connect request; it prepares the
+        // plugin's own SAP/HostManager path before ACTION_HM_REQUEST_CONNECT.
         val output = RootShellManager.requestFit3Capability()
         Log.i(TAG, "Arranque en segundo plano Fit3: $output")
         return output?.contains("Broadcast completed") == true &&
             !output.contains("Error", ignoreCase = true) &&
             !output.contains("Permission Denial", ignoreCase = true) &&
             !output.contains("SecurityException")
-    }
-
-    /** Samsung's receiver cannot start HostManager services from the background. */
-    private fun startSamsungHostManager(): Boolean {
-        val output = RootShellManager.startFit3HostManager()
-        Log.i(TAG, "Arranque temporal de Samsung HostManager: $output")
-        return output != null && !output.contains("Error", ignoreCase = true) &&
-            !output.contains("Exception", ignoreCase = true)
     }
 
     /** Save battery after a failed reconnect only if no other peripheral needs Bluetooth. */

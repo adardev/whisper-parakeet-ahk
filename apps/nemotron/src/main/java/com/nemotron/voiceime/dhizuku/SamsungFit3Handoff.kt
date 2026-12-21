@@ -26,7 +26,7 @@ internal object SamsungFit3Handoff {
             if (ACCESSORY !in hidden) {
                 check(preferences.edit().putBoolean(RESTORE_ACCESSORY, true).commit())
                 check(RootShellManager.hideApp(ACCESSORY)) { "No se pudo ceder la sesión SAP de Samsung" }
-                check(RootShellManager.stopSamsungAccessory()) { "No se pudo detener Samsung Accessory" }
+                check(RootShellManager.stopSamsungAccessory(context)) { "No se pudo detener Samsung Accessory" }
                 // The GATT client belongs to Accessory, not Fit3 Plugin. Leave
                 // the plugin and Wearable running throughout this exchange.
                 Thread.sleep(2_000L)

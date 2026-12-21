@@ -17,10 +17,14 @@ client rules):
 ```text
 match /health/{uid}/snapshots/{date} {
   allow create, update: if request.auth != null && request.auth.uid == uid;
-  allow read: if false;
-  allow delete: if false;
+  allow get: if request.auth != null && request.auth.uid == uid;
+  allow list, delete: if false;
 }
 ```
+
+The owner-only `get` permission is required for Nemotron to verify an uploaded
+document by reading it back. It does not permit listing snapshots or reading
+another user's health data.
 
 Before connecting, Samsung Health must be installed and its developer mode for
 Samsung Health Data SDK must be enabled. On the phone: Samsung Health → ⋮ →
@@ -208,11 +212,12 @@ including type/count, title/comment, heart-rate and cadence summaries, route,
 per-session logs, and swimming details. Weight measurements are no longer
 reduced to the latest point. The daily `/snapshots/{date}` document stays small
 for existing NAS readers; full records are idempotently stored as prefixed
-documents in the existing owner-write-only `/health/{uid}/snapshots` collection.
+documents in the existing `/health/{uid}/snapshots` collection.
 Large JSON records split into `_archive_record_...` manifests and
-`_archive_chunk_...` documents. Existing Firestore rules therefore remain
-sufficient, while the NAS's exact `/snapshots/{yyyy-mm-dd}` lookups keep
-returning the daily view. The NAS Admin account can recover all prefixed
+`_archive_chunk_...` documents. The owner-only `get` rule permits exact
+readback checks; collection listing stays denied. The NAS's exact
+`/snapshots/{yyyy-mm-dd}` lookups keep returning the daily view. The NAS Admin
+account can recover all prefixed
 archive documents. A daily snapshot is written only after every record and
 chunk upload succeeds. The Fit3 transfer requires both exercise and
 body-composition read permissions and fails visibly if either complete history
@@ -312,3 +317,31 @@ installed on the A54. After stopping and allowing Fit3 Plugin to restore SAP,
 `SAFrameworkService` was bound by `com.samsung.wearable.fit3plugin`; no new
 Samsung Accessory ANR appeared in the captured log or exit history. This
 removes the known ANR trigger from Nemotron's tile and handoff start paths.
+
+### Fit3 tile and full routine backup (20 Dec 2026)
+
+The Fit3 Quick Settings tile was exercised through its exact component. It
+turned Bluetooth on, reconnected the band over ACL, restored Samsung Health and
+Fit3 Plugin, and kept Galaxy Wearable hidden, suspended, and stopped. The
+reverse click disconnected Fit3, then hid Samsung Health and stopped SAP. The
+tile now reports successful connect/disconnect in a toast. Sleep Mode remains
+off; the Fit3 test never clicked its tile.
+
+The temporary Frida bridge read seven complete routine definitions from the
+Samsung Health `jn5` DAO, including planned weights, and read one `F3RS4`
+completed workout carrying 32 per-set weight values. Nemotron's exported
+ContentProvider authenticated the caller as Samsung Health and durably queued
+both records. Firestore accepted the document writes, but its old
+`allow read: if false` rule returned HTTP 403 on the exact-document readback,
+so the phone retained both queue files and correctly did not report success.
+The rule source above now grants only owner `get` for verification. Deploy that
+rule before treating the upload as complete; then the queue can retry and the
+job must verify the manifest and every payload chunk before deleting its local
+copy.
+
+On API 34 and newer, use a direct ContentProvider call to validate the
+originating Binder UID. A broadcast receiver observes `system_server` as its
+calling UID, and `getSentFromUid()` returned `INVALID_UID` for this explicit
+broadcast on the A54, so the initial broadcast design rejected genuine Health
+data. The provider fixes that sender check. Keep the Frida routine-catalog
+monitor paused; only the one-time foreground read was used for this test.

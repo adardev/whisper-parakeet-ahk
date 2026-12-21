@@ -17,6 +17,7 @@ import org.json.JSONObject
 import java.time.Duration
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 /** Uploads Samsung Health Data SDK snapshots to Firebase Firestore. */
 class FirebaseHealthUploader(private val context: Context) {
@@ -119,7 +120,25 @@ class FirebaseHealthUploader(private val context: Context) {
         }
     }
 
-    private suspend fun archiveRecord(base: String, auth: Auth, type: String, record: JSONObject) {
+    /** Uploads private Fit3 routine definitions/results and verifies a full Firestore readback. */
+    suspend fun uploadFit3RoutineBackup(type: String, digest: String, payload: String) = withContext(Dispatchers.IO) {
+        require(type in HealthRoutineBackupProvider.BACKUP_TYPES) { "Unsupported Fit3 backup type" }
+        require(digest.matches(Regex("^[0-9a-f]{64}$"))) { "Invalid Fit3 backup digest" }
+        require(payload.toByteArray(StandardCharsets.UTF_8).size <= HealthRoutineBackupProvider.MAX_PAYLOAD_BYTES) {
+            "Fit3 backup payload is too large"
+        }
+        require(sha256(payload) == digest) { "Fit3 backup digest does not match its payload" }
+        val auth = authenticate(SecureStore.getFirebaseApiKey(context))
+        val project = SecureStore.DEFAULT_FIREBASE_PROJECT_ID
+        val base = "$FIRESTORE/$project/databases/(default)/documents/"
+        val backup = JSONObject().put("uid", digest).put("dataType", type)
+            .put("sha256", digest).put("payload", payload)
+        val safeId = archiveRecord(base, auth, type, backup)
+        verifyArchiveReadback(base, auth, type, digest, safeId, backup.toString())
+        Log.i(TAG, "Verified complete Firestore backup type=$type digest=$digest")
+    }
+
+    private suspend fun archiveRecord(base: String, auth: Auth, type: String, record: JSONObject): String {
         val uid = record.optString("uid").ifBlank {
             record.optString("startTime") + "_" + record.optString("endTime")
         }
@@ -136,7 +155,6 @@ class FirebaseHealthUploader(private val context: Context) {
             .put("startTime", record.optString("startTime"))
             .put("endTime", record.optString("endTime"))
             .put("chunkCount", count).put("encoding", "json-utf8-text")
-        writeDocument(recordUrl, toFirestoreDocument(manifest), auth)
         for (index in 0 until count) {
             val start = index * chunkSize
             val chunk = recordJson.substring(start, minOf(start + chunkSize, recordJson.length))
@@ -145,7 +163,68 @@ class FirebaseHealthUploader(private val context: Context) {
                 .put("data", chunk).put("dataType", type)
             writeDocument(chunkUrl, toFirestoreDocument(fields), auth)
         }
+        // Publish the manifest last; readers never see a complete record before
+        // every chunk has been written.
+        manifest.put("complete", true)
+        writeDocument(recordUrl, toFirestoreDocument(manifest), auth)
+        return safeId
     }
+
+    private suspend fun verifyArchiveReadback(
+        base: String,
+        auth: Auth,
+        type: String,
+        digest: String,
+        safeId: String,
+        expectedRecord: String
+    ) {
+        val recordUrl = "${base}health/${auth.localId}/snapshots/_archive_record_$safeId"
+        val manifestResponse = request(Request.Builder().url(recordUrl)
+            .header("Authorization", "Bearer ${auth.idToken}").build())
+        check(manifestResponse.first) { "Firestore manifest readback HTTP ${manifestResponse.second}" }
+        val manifest = JSONObject(manifestResponse.third).optJSONObject("fields")
+            ?: error("Firestore manifest has no fields")
+        check(firestoreBoolean(manifest, "complete")) { "Firestore manifest is incomplete" }
+        check(firestoreString(manifest, "dataType") == type && firestoreString(manifest, "uid") == digest) {
+            "Firestore manifest identity mismatch"
+        }
+        val count = firestoreInteger(manifest, "chunkCount")
+        check(count in 1..8) { "Invalid Firestore chunk count $count" }
+        val restored = StringBuilder()
+        for (index in 0 until count) {
+            val chunkUrl = "${base}health/${auth.localId}/snapshots/_archive_chunk_${safeId}_$index"
+            val response = request(Request.Builder().url(chunkUrl)
+                .header("Authorization", "Bearer ${auth.idToken}").build())
+            check(response.first) { "Firestore chunk $index readback HTTP ${response.second}" }
+            val fields = JSONObject(response.third).optJSONObject("fields")
+                ?: error("Firestore chunk $index has no fields")
+            check(firestoreInteger(fields, "index") == index &&
+                firestoreString(fields, "recordId") == safeId &&
+                firestoreString(fields, "dataType") == type) { "Firestore chunk $index identity mismatch" }
+            restored.append(firestoreString(fields, "data"))
+        }
+        check(restored.toString() == expectedRecord) {
+            "Firestore Fit3 backup readback does not match the uploaded record"
+        }
+        val restoredRecord = JSONObject(restored.toString())
+        check(restoredRecord.optString("uid") == digest && restoredRecord.optString("sha256") == digest &&
+            sha256(restoredRecord.optString("payload")) == digest) {
+            "Firestore Fit3 payload digest verification failed"
+        }
+    }
+
+    private fun firestoreString(fields: JSONObject, key: String): String =
+        fields.optJSONObject(key)?.optString("stringValue").orEmpty()
+
+    private fun firestoreInteger(fields: JSONObject, key: String): Int =
+        fields.optJSONObject(key)?.optString("integerValue")?.toIntOrNull()
+            ?: error("Firestore field $key is not an integer")
+
+    private fun firestoreBoolean(fields: JSONObject, key: String): Boolean =
+        fields.optJSONObject(key)?.optBoolean("booleanValue") == true
+
+    private fun sha256(text: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
     private suspend fun writeDocument(url: String, payload: JSONObject, auth: Auth) {
         val response = request(Request.Builder().url(url)

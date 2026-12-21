@@ -1,7 +1,10 @@
 package com.nemotron.voiceime.dhizuku
 
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
 import com.nemotron.voiceime.data.AutoFreezeBatteryPolicy
@@ -11,6 +14,8 @@ import java.io.PrintWriter
 
 /** Privileged shell operations supplied exclusively by KernelSU root. */
 object RootShellManager {
+    private val accessoryBindingLock = Any()
+    @Volatile private var accessoryServiceConnection: ServiceConnection? = null
 
     data class RunningService(val component: String, val packageName: String, val bound: Boolean)
     data class PackageState(
@@ -382,31 +387,72 @@ object RootShellManager {
         )
     }
 
-    fun startFit3HostManager(): String? = runFit3Action(arrayOf("fit3-host-start"), "__NEMO_ROOT_FIT3_HOST__")
-
-    fun stopSamsungAccessory(): Boolean = runRootAction(arrayOf("fit3-accessory-stop"), timeoutMs = 8_000L).success
-
-    fun startSamsungAccessory(context: Context): String? = try {
-        // SAFrameworkService is a normal bound service, not a foreground
-        // service. Starting it through root's am start-foreground-service
-        // makes Android report an ANR after 30 seconds because Samsung never
-        // calls Service.startForeground(). The Fit3 tile itself is foreground
-        // for this user action, so start SAP as a regular service from Core.
-        val component = context.startService(
-            Intent()
-                .setClassName("com.samsung.accessory", "com.samsung.accessory.services.SAFrameworkService")
-                .setAction("com.samsung.accessory.api.ISAGenFrameworkManager")
-        )
-        if (component == null) {
-            Log.e(TAG, "Samsung Accessory returned no component from startService")
-            null
-        } else {
-            Log.i(TAG, "Samsung Accessory service started from foreground tile: $component")
-            component.flattenToShortString()
+    fun stopSamsungAccessory(context: Context): Boolean {
+        synchronized(accessoryBindingLock) {
+            accessoryServiceConnection?.let { connection ->
+                runCatching { context.applicationContext.unbindService(connection) }
+                    .onFailure { Log.w(TAG, "No se pudo soltar el enlace local a Samsung Accessory", it) }
+                accessoryServiceConnection = null
+            }
         }
-    } catch (t: Throwable) {
-        Log.e(TAG, "Samsung Accessory service did not start", t)
-        null
+        return runRootAction(arrayOf("fit3-accessory-stop"), timeoutMs = 8_000L).success
+    }
+
+    fun startSamsungAccessory(context: Context): String? {
+        synchronized(accessoryBindingLock) {
+            if (accessoryServiceConnection != null) return "Samsung Accessory already bound"
+            val connected = java.util.concurrent.CountDownLatch(1)
+            val binderReady = java.util.concurrent.atomic.AtomicBoolean(false)
+            val connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                    binderReady.set(true)
+                    Log.i(TAG, "Samsung Accessory bound: ${name.flattenToShortString()}")
+                    connected.countDown()
+                }
+
+                override fun onServiceDisconnected(name: ComponentName) {
+                    synchronized(accessoryBindingLock) {
+                        if (accessoryServiceConnection === this) accessoryServiceConnection = null
+                    }
+                    Log.w(TAG, "Samsung Accessory binding disconnected: ${name.flattenToShortString()}")
+                }
+
+                override fun onBindingDied(name: ComponentName) {
+                    onServiceDisconnected(name)
+                }
+
+                override fun onNullBinding(name: ComponentName) {
+                    onServiceDisconnected(name)
+                    connected.countDown()
+                }
+            }
+            val intent = Intent("com.samsung.accessory.api.ISAGenFrameworkManager")
+                .setClassName("com.samsung.accessory", "com.samsung.accessory.services.SAFrameworkService")
+            val bound = try {
+                context.applicationContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Samsung Accessory bindService failed", t)
+                false
+            }
+            if (!bound) {
+                Log.e(TAG, "Samsung Accessory rejected the framework bind")
+                return null
+            }
+            accessoryServiceConnection = connection
+            val ready = try {
+                connected.await(6, java.util.concurrent.TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+            if (!ready || !binderReady.get()) {
+                runCatching { context.applicationContext.unbindService(connection) }
+                if (accessoryServiceConnection === connection) accessoryServiceConnection = null
+                Log.e(TAG, "Samsung Accessory did not confirm its framework binder")
+                return null
+            }
+            return "Samsung Accessory framework bound"
+        }
     }
 
     private fun runFit3Action(args: Array<String>, marker: String): String? {

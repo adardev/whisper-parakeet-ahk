@@ -1,0 +1,3 @@
+# The bridge config and generated combined Frida script can contain a personal
+# Bluetooth address and runtime settings. Keep both local only.
+/local/

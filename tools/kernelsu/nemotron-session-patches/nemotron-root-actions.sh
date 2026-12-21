@@ -426,14 +426,6 @@ case "$action" in
     printf '%s' "$out" | grep -qi 'Broadcast completed' &&
       ! printf '%s' "$out" | grep -Eqi 'Permission Denial|SecurityException'
     ;;
-  fit3-host-start)
-    [ "$#" -eq 0 ] || exit 2
-    out=$(am start-foreground-service --user 0 \
-      -a com.samsung.android.hostmanager.service.NSHostManager \
-      -n com.samsung.wearable.fit3plugin/com.samsung.wearable.hostmanager.service.HostManager 2>&1) || exit 1
-    printf '__NEMO_ROOT_FIT3_HOST__%s\n' "$out"
-    ! printf '%s' "$out" | grep -Eqi 'Error|Exception|Permission Denial'
-    ;;
   fit3-accessory-stop)
     [ "$#" -eq 0 ] || exit 2
     am force-stop --user 0 com.samsung.accessory
