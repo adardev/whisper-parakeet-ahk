@@ -132,7 +132,7 @@ final class ConversationChrome {
         if (pinned==null) pinned=find(root,"newsletterPinnedUpdateBanner");
         if (pinned!=null && pinned.isShown()) {
             setPillBackground(pinned,0xfa191b1d,dp(pinned,18));
-            setHorizontalMargins(pinned,dp(pinned,10));
+            setMargins(pinned,dp(pinned,10),dp(pinned,6));
             pinned.setElevation(dp(pinned,20));
             if (normal && toolbar.getHeight()>0) {
                 int[] bar=new int[2],banner=new int[2];
@@ -150,9 +150,10 @@ final class ConversationChrome {
         }
 
         View restriction=find(root,"cag_non_admin_footer_disclaimer");
+        if (restriction==null) restriction=find(root,"read_only_chat_info");
         if (restriction!=null && restriction.isShown()) {
             setPillBackground(restriction,0xfa191b1d,dp(restriction,20));
-            setHorizontalMargins(restriction,dp(restriction,12));
+            setMargins(restriction,dp(restriction,12),dp(restriction,8));
             restriction.setElevation(dp(restriction,18));
             int horizontal=dp(restriction,14),vertical=dp(restriction,8);
             if (restriction.getPaddingLeft()!=horizontal || restriction.getPaddingRight()!=horizontal ||
@@ -171,11 +172,11 @@ final class ConversationChrome {
         if (view.getBackground()!=bg) view.setBackground(bg);
     }
 
-    private static void setHorizontalMargins(View view,int margin) {
+    private static void setMargins(View view,int horizontal,int vertical) {
         if (!(view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
         ViewGroup.MarginLayoutParams lp=(ViewGroup.MarginLayoutParams)view.getLayoutParams();
-        if (lp.getMarginStart()==margin && lp.getMarginEnd()==margin) return;
-        lp.setMarginStart(margin); lp.setMarginEnd(margin); view.setLayoutParams(lp);
+        if (lp.getMarginStart()==horizontal && lp.getMarginEnd()==horizontal && lp.topMargin==vertical && lp.bottomMargin==vertical) return;
+        lp.setMarginStart(horizontal); lp.setMarginEnd(horizontal); lp.topMargin=vertical; lp.bottomMargin=vertical; view.setLayoutParams(lp);
     }
 
     private static boolean ancestorOf(View parent,View child) {
