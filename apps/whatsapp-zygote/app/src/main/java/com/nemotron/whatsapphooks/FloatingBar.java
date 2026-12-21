@@ -30,6 +30,7 @@ final class FloatingBar {
     private static final WeakHashMap<View,Float> desiredFabY = new WeakHashMap<>();
     private static final WeakHashMap<View,View[]> navTargets = new WeakHashMap<>();
     private static final WeakHashMap<Activity,Integer> pressedTab = new WeakHashMap<>();
+    private static final WeakHashMap<View,TextView> chatBadges = new WeakHashMap<>();
     private static final WeakHashMap<View, TextView> groupBadges = new WeakHashMap<>();
     private static final WeakHashMap<View, TextView> sectionTitles = new WeakHashMap<>();
     private static int dp(Activity a, int value) { return Math.round(value * a.getResources().getDisplayMetrics().density); }
@@ -51,6 +52,7 @@ final class FloatingBar {
         }
         if (chats == null || groups == null || updates == null || you == null) return;
         if (calls != null) calls.setVisibility(View.GONE);
+        hideNativeBadge(chats);
         rename(groups);
         installGroupIcon(a,groups);
         if (!"Groups".contentEquals(groups.getContentDescription() == null ? "" : groups.getContentDescription())) groups.setContentDescription("Groups");
@@ -450,18 +452,25 @@ final class FloatingBar {
         {
             int id = a.getResources().getIdentifier("conversations_row_message_count", "id", a.getPackageName());
             final int[] unreadRows = {0};
-            View list = root.findViewById(android.R.id.list);
+            View list = visibleConversationList(root);
             countUnreadRows(list == null ? root : list, id, unreadRows);
             if (unreadRows[0] == 0) badge.setVisibility(View.GONE);
             else { String count = unreadRows[0] > 99 ? "99+" : String.valueOf(unreadRows[0]); if (!count.contentEquals(badge.getText())) badge.setText(count); if (badge.getVisibility() != View.VISIBLE) badge.setVisibility(View.VISIBLE); }
         }
     }
     private static void updateChatBadge(Activity a, View root, View chats) {
-        int badgeId = a.getResources().getIdentifier("bottom_nav_indicator_badge", "id", a.getPackageName());
-        View badge = chats.findViewById(badgeId);
-        if (badge == null) return;
+        TextView badge=chatBadges.get(chats);
+        if (badge==null) {
+            View icon=chats.findViewById(a.getResources().getIdentifier("navigation_bar_item_icon_container","id",a.getPackageName()));
+            if (!(icon instanceof FrameLayout)) return;
+            badge=new TextView(a); badge.setGravity(Gravity.CENTER); badge.setTextColor(Color.BLACK); badge.setTextSize(11); badge.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            badge.setMinWidth(dp(a,18)); badge.setMinHeight(dp(a,18)); badge.setPadding(dp(a,4),0,dp(a,4),0);
+            GradientDrawable shape=new GradientDrawable(); shape.setShape(GradientDrawable.OVAL); shape.setColor(0xff25d366); badge.setBackground(shape); badge.setElevation(dp(a,3));
+            ((FrameLayout)icon).addView(badge,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,dp(a,18),Gravity.TOP|Gravity.END));
+            badge.setVisibility(View.GONE); chatBadges.put(chats,badge);
+        }
         int rowId = a.getResources().getIdentifier("conversations_row_message_count", "id", a.getPackageName());
-        View list = root.findViewById(android.R.id.list);
+        View list = visibleConversationList(root);
         final int[] unreadRows = {0};
         countUnreadRows(list == null ? root : list, rowId, unreadRows);
         if (unreadRows[0] == 0) {
@@ -480,5 +489,57 @@ final class FloatingBar {
             if (d != null && d.length() > 0) count[0]++;
         }
         if (view instanceof ViewGroup) for (int i=0;i<((ViewGroup)view).getChildCount();i++) countUnreadRows(((ViewGroup)view).getChildAt(i), id, count);
+    }
+    private static View visibleConversationList(View root) {
+        int[] rootLocation=new int[2],bestArea={0};
+        root.getLocationOnScreen(rootLocation);
+        return findVisibleConversationList(root,root,rootLocation,bestArea);
+    }
+    private static View findVisibleConversationList(View view,View root,int[] rootLocation,int[] bestArea) {
+        View best=null;
+        if (view.getId()==android.R.id.list && view.isShown()) {
+            int[] location=new int[2]; view.getLocationOnScreen(location);
+            int left=location[0]-rootLocation[0],top=location[1]-rootLocation[1];
+            int width=Math.max(0,Math.min(root.getWidth(),left+view.getWidth())-Math.max(0,left));
+            int height=Math.max(0,Math.min(root.getHeight(),top+view.getHeight())-Math.max(0,top));
+            int area=width*height;
+            if (area>bestArea[0]) { bestArea[0]=area; best=view; }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group=(ViewGroup)view;
+            for (int i=0;i<group.getChildCount();i++) {
+                View candidate=findVisibleConversationList(group.getChildAt(i),root,rootLocation,bestArea);
+                if (candidate!=null) best=candidate;
+            }
+        }
+        return best;
+    }
+    private static void hideNativeBadge(View item) {
+        for (Class<?> type=item.getClass();type!=null;type=type.getSuperclass()) {
+            for (java.lang.reflect.Method method:type.getDeclaredMethods()) {
+                if (!(method.getName().equals("removeBadge") || method.getName().equals("getBadge"))) continue;
+                try {
+                    method.setAccessible(true);
+                    Object badge=method.getName().equals("getBadge")?method.invoke(item):null;
+                    if (badge!=null) {
+                        try { XposedHelpers.callMethod(badge,"setVisible",false,false); }
+                        catch (Throwable ignored) { try { XposedHelpers.callMethod(badge,"setVisible",false); } catch (Throwable ignoredAgain) { } }
+                    }
+                    if (method.getName().equals("removeBadge")) method.invoke(item);
+                } catch (Throwable ignored) { }
+            }
+            for (java.lang.reflect.Field field:type.getDeclaredFields()) {
+                if (!field.getName().toLowerCase().contains("badge")) continue;
+                try {
+                    field.setAccessible(true);
+                    Object badge=field.get(item);
+                    if (badge==null) continue;
+                    try { XposedHelpers.callMethod(badge,"setVisible",false,false); }
+                    catch (Throwable ignored) { try { XposedHelpers.callMethod(badge,"setVisible",false); } catch (Throwable ignoredAgain) { } }
+                    try { field.set(item,null); } catch (Throwable ignored) { }
+                } catch (Throwable ignored) { }
+            }
+        }
+        item.invalidate();
     }
 }

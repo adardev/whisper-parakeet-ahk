@@ -90,6 +90,9 @@ final class ConversationChrome {
         View readOnlyContainer=find(root,"read_only_chat_info_container");
         View readOnlyContent=find(root,"read_only_chat_info_content");
         clear(layout);
+        clear(find(root,"header"));
+        clear(find(root,"toolbar_container"));
+        clear(header);
         clear(bannerContainer);
         clear(bannerContent);
         clear(readOnlyContainer);
@@ -113,45 +116,68 @@ final class ConversationChrome {
         for (View view : new View[]{footer,container,find(root,"emoji_popup_anchor"),entry}) clear(view);
 
         int top = normal ? toolbar.getHeight() : 0, bottom = 0;
-        View coordinator=find(root,"coordinator"),body=coordinator;
-        while (body!=null && body.getParent()!=conversation && body.getParent() instanceof View)
-            body=(View)body.getParent();
-        if (body!=null && body.getParent()==conversation && body!=header) {
-            Float base=(Float)XposedHelpers.getAdditionalInstanceField(body,"nemotron.conversation.body.base.translationY");
-            if (base==null) { base=body.getTranslationY(); XposedHelpers.setAdditionalInstanceField(body,"nemotron.conversation.body.base.translationY",base); }
-            float bodyY=base-top;
-            if (body.getTranslationY()!=bodyY) body.setTranslationY(bodyY);
-        }
-        View fixedFooter=footer!=null?footer:container;
-        if (fixedFooter!=null) {
-            Float base=(Float)XposedHelpers.getAdditionalInstanceField(fixedFooter,"nemotron.conversation.footer.base.translationY");
-            if (base==null) { base=fixedFooter.getTranslationY(); XposedHelpers.setAdditionalInstanceField(fixedFooter,"nemotron.conversation.footer.base.translationY",base); }
-            float footerY=base+top;
-            if (fixedFooter.getTranslationY()!=footerY) fixedFooter.setTranslationY(footerY);
+        View coordinator=find(root,"coordinator");
+        View background=find(root,"conversation_background");
+        if (background!=null && background.getLayoutParams()!=null) {
+            Integer originalHeight=(Integer)XposedHelpers.getAdditionalInstanceField(background,"nemotron.conversation.background.layout.height");
+            Float originalY=(Float)XposedHelpers.getAdditionalInstanceField(background,"nemotron.conversation.background.translationY");
+            if (originalHeight==null && background.getHeight()>0) {
+                originalHeight=background.getLayoutParams().height;
+                XposedHelpers.setAdditionalInstanceField(background,"nemotron.conversation.background.layout.height",originalHeight);
+            }
+            if (originalY==null) {
+                originalY=background.getTranslationY();
+                XposedHelpers.setAdditionalInstanceField(background,"nemotron.conversation.background.translationY",originalY);
+            }
+            if (originalHeight!=null) {
+                int height=top==0?originalHeight:(originalHeight==ViewGroup.LayoutParams.MATCH_PARENT && coordinator!=null?coordinator.getHeight()+top:background.getHeight()+top);
+                if (background.getLayoutParams().height!=height) {
+                    ViewGroup.LayoutParams params=background.getLayoutParams(); params.height=height; background.setLayoutParams(params);
+                }
+                float y=originalY-top;
+                if (background.getTranslationY()!=y) background.setTranslationY(y);
+                if (top>0) unclipAncestors(background,conversation);
+            }
         }
         if (normal && header.getElevation()<dp(header,16)) {
             header.setElevation(dp(header,16));
         }
         View content = list.getParent() instanceof View ? (View)list.getParent() : null;
-        // Extend beneath the composer alone, while preserving space for the keyboard,
-        // reply previews, recording controls and additional native footer panels.
-        if (content != null && entry != null && container != null && content.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
+        if (content != null && content.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
             RelativeLayout.LayoutParams params = (RelativeLayout.LayoutParams)content.getLayoutParams();
-            if (params.getRule(RelativeLayout.ABOVE) == container.getId()) {
-                bottom = entry.isShown() ? Math.min(entry.getHeight(),dp(entry,60)) : 0;
-                if (params.bottomMargin != -bottom) { params.bottomMargin = -bottom; content.setLayoutParams(params); }
+            Integer originalTop=(Integer)XposedHelpers.getAdditionalInstanceField(content,"nemotron.conversation.list.base.top.margin");
+            if (originalTop==null) {
+                originalTop=params.topMargin;
+                XposedHelpers.setAdditionalInstanceField(content,"nemotron.conversation.list.base.top.margin",originalTop);
             }
+            int topMargin=originalTop-top;
+            boolean changed=params.topMargin!=topMargin;
+            if (changed) params.topMargin=topMargin;
+            // Extend beneath the composer while preserving the keyboard, reply
+            // previews, recording controls and other native footer panels.
+            if (entry != null && container != null && params.getRule(RelativeLayout.ABOVE) == container.getId()) {
+                bottom = entry.isShown() ? Math.min(entry.getHeight(),dp(entry,60)) : 0;
+                if (params.bottomMargin != -bottom) { params.bottomMargin = -bottom; changed=true; }
+            }
+            if (changed) content.setLayoutParams(params);
+            if (top>0) unclipAncestors(content,conversation);
         }
         int[] base = listInsets.get(list);
         if (base == null) {
             base = new int[]{list.getPaddingTop(),list.getPaddingBottom()};
             listInsets.put(list,base);
         }
-        if (list.getPaddingTop()!=base[0]+top || list.getPaddingBottom()!=base[1]+bottom)
-            list.setPadding(list.getPaddingLeft(),base[0]+top,list.getPaddingRight(),base[1]+bottom);
+        if (list.getPaddingTop()!=base[0] || list.getPaddingBottom()!=base[1]+bottom)
+            list.setPadding(list.getPaddingLeft(),base[0],list.getPaddingRight(),base[1]+bottom);
         if (list instanceof ViewGroup) ((ViewGroup)list).setClipToPadding(false);
-        View date = find(root,"date_divider_header");
-        if (date != null && date.getTranslationY() != top) date.setTranslationY(top);
+        View date=find(root,"date_divider_header");
+        if (date==null) date=find(root,"conversation_row_date_divider");
+        if (date!=null) {
+            Float baseY=(Float)XposedHelpers.getAdditionalInstanceField(date,"nemotron.conversation.date.base.translationY");
+            if (baseY==null) { baseY=date.getTranslationY(); XposedHelpers.setAdditionalInstanceField(date,"nemotron.conversation.date.base.translationY",baseY); }
+            float target=baseY+top;
+            if (date.getTranslationY()!=target) date.setTranslationY(target);
+        }
         floatNotices(root,toolbar,normal);
     }
 
@@ -161,7 +187,7 @@ final class ConversationChrome {
         if (pinned==null) pinned=find(root,"newsletterPinnedUpdateBanner");
         if (pinned!=null && pinned.isShown()) {
             setPillBackground(pinned,0xfa191b1d,dp(pinned,18));
-            setMargins(pinned,dp(pinned,10),dp(pinned,6));
+            setMargins(pinned,dp(pinned,10),0,dp(pinned,6));
             pinned.setClipToOutline(true);
             pinned.setElevation(dp(pinned,20));
             unclipAncestors(pinned,root);
@@ -174,7 +200,7 @@ final class ConversationChrome {
                     XposedHelpers.setAdditionalInstanceField(pinned,"nemotron.pinned.base.translationY",base);
                 }
                 float untransformedTop=banner[1]-pinned.getTranslationY();
-                float desired=Math.max(0,bar[1]+toolbar.getHeight()+dp(pinned,6)-untransformedTop);
+                float desired=Math.max(0,bar[1]+toolbar.getHeight()-untransformedTop);
                 float translated=(Float)base+desired;
                 if (Math.abs(pinned.getTranslationY()-translated)>0.5f) pinned.setTranslationY(translated);
             }
@@ -206,18 +232,20 @@ final class ConversationChrome {
     private static void setPillBackground(View view,int color,float radius) {
         Object saved=XposedHelpers.getAdditionalInstanceField(view,"nemotron.notice.background");
         GradientDrawable bg=saved instanceof GradientDrawable?(GradientDrawable)saved:new GradientDrawable();
-        if (!(saved instanceof GradientDrawable)) {
-            bg.setColor(color); bg.setCornerRadius(radius);
-            XposedHelpers.setAdditionalInstanceField(view,"nemotron.notice.background",bg);
-        }
+        bg.setColor(color); bg.setCornerRadius(radius);
+        if (!(saved instanceof GradientDrawable)) XposedHelpers.setAdditionalInstanceField(view,"nemotron.notice.background",bg);
         if (view.getBackground()!=bg) view.setBackground(bg);
     }
 
     private static void setMargins(View view,int horizontal,int vertical) {
+        setMargins(view,horizontal,vertical,vertical);
+    }
+
+    private static void setMargins(View view,int horizontal,int top,int bottom) {
         if (!(view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
         ViewGroup.MarginLayoutParams lp=(ViewGroup.MarginLayoutParams)view.getLayoutParams();
-        if (lp.getMarginStart()==horizontal && lp.getMarginEnd()==horizontal && lp.topMargin==vertical && lp.bottomMargin==vertical) return;
-        lp.setMarginStart(horizontal); lp.setMarginEnd(horizontal); lp.topMargin=vertical; lp.bottomMargin=vertical; view.setLayoutParams(lp);
+        if (lp.getMarginStart()==horizontal && lp.getMarginEnd()==horizontal && lp.topMargin==top && lp.bottomMargin==bottom) return;
+        lp.setMarginStart(horizontal); lp.setMarginEnd(horizontal); lp.topMargin=top; lp.bottomMargin=bottom; view.setLayoutParams(lp);
     }
 
     private static View find(View root,String name) {
