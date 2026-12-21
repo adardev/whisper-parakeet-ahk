@@ -23,6 +23,8 @@ final class FloatingBar {
     private static final WeakHashMap<View,Boolean> compact = new WeakHashMap<>();
     private static final WeakHashMap<View,android.animation.ValueAnimator> scrollAnimations = new WeakHashMap<>();
     private static final WeakHashMap<View,android.animation.ValueAnimator> alignAnimations = new WeakHashMap<>();
+    private static final WeakHashMap<View,android.animation.ValueAnimator> entranceAnimations = new WeakHashMap<>();
+    private static final WeakHashMap<View,Boolean> entranceMasked = new WeakHashMap<>();
     private static final WeakHashMap<View,Float> fabPresence = new WeakHashMap<>();
     private static final WeakHashMap<View,Boolean> fabTargets = new WeakHashMap<>();
     private static final WeakHashMap<View,Float> desiredFabScale = new WeakHashMap<>();
@@ -33,6 +35,7 @@ final class FloatingBar {
     private static final WeakHashMap<View,TextView> chatBadges = new WeakHashMap<>();
     private static final WeakHashMap<View, TextView> groupBadges = new WeakHashMap<>();
     private static final WeakHashMap<View, TextView> sectionTitles = new WeakHashMap<>();
+    private static final WeakHashMap<View,Integer> conversationPageRoles = new WeakHashMap<>();
     private static int dp(Activity a, int value) { return Math.round(value * a.getResources().getDisplayMetrics().density); }
     static void install(Activity a, View root) {
         int id = a.getResources().getIdentifier("bottom_nav", "id", a.getPackageName());
@@ -59,8 +62,9 @@ final class FloatingBar {
         int selected = XposedHelpers.getIntField(a, "A01");
         setSectionTitle(root, selected == NativePages.GROUPS ? "Groups" : "WhatsApp");
         GroupSearch.bindToolbar(a, root);
-        if (selected == NativePages.CHATS) updateChatBadge(a, root, chats);
-        if (selected == NativePages.GROUPS) updateGroupBadge(a, root, groups);
+        HomeChrome.apply(root,selected);
+        updateChatBadge(a, root, chats);
+        updateGroupBadge(a, root, groups);
         alignUpdatesBadge(a,updates);
         hideFilters(root);
         int dividerId = a.getResources().getIdentifier("bottom_nav_divider", "id", a.getPackageName());
@@ -86,6 +90,9 @@ final class FloatingBar {
         }
         if (configured.containsKey(nav)) return;
         configured.put(nav, true);
+        entranceMasked.put(nav,true);
+        nav.setAlpha(0f);
+        if (fab!=null) { entranceMasked.put(fab,true); fab.setAlpha(0f); }
         groups.setTooltipText("Groups"); groups.setOnLongClickListener(v -> true);
         View[] ordered = {chats, groups, updates, you}; navTargets.put(nav,ordered);
         String[] labels = {"Chats", "Groups", "Updates", "You"};
@@ -133,19 +140,78 @@ final class FloatingBar {
                 }
             }
         }
+        View profileItem=you;
+        nav.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            final long started=android.os.SystemClock.uptimeMillis();
+            long readySince;
+            View maskedFab=fab;
+            @Override public boolean onPreDraw() {
+                if (nav.getWidth()==0 || nav.getHeight()==0) return true;
+                View currentFab=root.findViewById(fabId);
+                if (maskedFab!=currentFab) {
+                    if (maskedFab!=null) entranceMasked.remove(maskedFab);
+                    maskedFab=currentFab;
+                }
+                if (currentFab!=null) { entranceMasked.put(currentFab,true); if (currentFab.getAlpha()!=0f) currentFab.setAlpha(0f); }
+                View profile=profileItem.findViewById(a.getResources().getIdentifier("navigation_bar_item_icon_view","id",a.getPackageName()));
+                boolean profileReady=profile instanceof android.widget.ImageView && ((android.widget.ImageView)profile).getDrawable()!=null;
+                boolean fabReady=Integer.valueOf(NativePages.YOU).equals(selectedTabs.get(nav)) ||
+                        (currentFab!=null && currentFab.isShown() && currentFab.getWidth()>0 && currentFab.getHeight()>0);
+                long now=android.os.SystemClock.uptimeMillis();
+                if (profileReady && fabReady) { if (readySince==0) readySince=now; }
+                else readySince=0;
+                if ((readySince==0 || now-readySince<220) && now-started<1400) {
+                    nav.postInvalidateOnAnimation();
+                    return true;
+                }
+                nav.getViewTreeObserver().removeOnPreDrawListener(this);
+                entranceMasked.remove(nav);
+                if (currentFab!=null) entranceMasked.remove(currentFab);
+                startEntrance(nav,currentFab,root);
+                return true;
+            }
+        });
+    }
+    static boolean entranceMasked(View view) { return Boolean.TRUE.equals(entranceMasked.get(view)); }
+    private static void startEntrance(View nav,View fab,View root) {
+        updateKeyboard(nav,fab,root);
+        if (Boolean.TRUE.equals(keyboardHidden.get(nav))) return;
+        float density=nav.getResources().getDisplayMetrics().density;
+        float base=24*density;
+        nav.setPivotX(nav.getWidth()/2f); nav.setPivotY(nav.getHeight());
+        android.animation.ValueAnimator animator=android.animation.ValueAnimator.ofFloat(0f,1f);
+        entranceAnimations.put(nav,animator);
+        animator.setDuration(320);
+        animator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+        animator.addUpdateListener(value -> {
+            float fraction=(Float)value.getAnimatedValue();
+            float scale=0.94f+0.06f*fraction;
+            nav.setAlpha(fraction); nav.setScaleX(scale); nav.setScaleY(scale);
+            nav.setTranslationY(base+10*density*(1f-fraction));
+            if (fab!=null) fab.setAlpha(fraction);
+            layoutCluster(nav,fab,fabPresence.getOrDefault(nav,1f));
+        });
+        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) { entranceAnimations.remove(nav); }
+        });
+        alignCluster(nav,fab,!Integer.valueOf(NativePages.YOU).equals(selectedTabs.get(nav)));
+        animator.start();
     }
     static void onScroll(View recycler,int dy) {
         if (dy == 0 || !recycler.isShown() || !recycler.isAttachedToWindow()) return;
         View root = recycler.getRootView();
         int navId = root.getResources().getIdentifier("bottom_nav","id",root.getContext().getPackageName());
         View nav = root.findViewById(navId);
-        if (nav == null || !configured.containsKey(nav) || !nav.isShown() || Boolean.TRUE.equals(keyboardHidden.get(nav))) return;
+        if (nav == null || !configured.containsKey(nav) || !nav.isShown() || Boolean.TRUE.equals(keyboardHidden.get(nav)) || entranceAnimations.containsKey(nav)) return;
         boolean you = Integer.valueOf(NativePages.YOU).equals(selectedTabs.get(nav));
         if (you) {
             int id = recycler.getId();
             int settings = root.getResources().getIdentifier("settings_scroll_view","id",root.getContext().getPackageName());
             int nested = root.getResources().getIdentifier("settings_nested_scroll_view","id",root.getContext().getPackageName());
             if (id == View.NO_ID || (id != settings && id != nested)) return;
+        } else if (Integer.valueOf(NativePages.UPDATES).equals(selectedTabs.get(nav))) {
+            int updates=recycler.getResources().getIdentifier("updates_list","id",recycler.getContext().getPackageName());
+            if (recycler.getId()!=updates) return;
         } else if (recycler.getId() != android.R.id.list) return;
         cancelIdle(nav);
         boolean next = dy > 0;
@@ -176,6 +242,8 @@ final class FloatingBar {
         }
         keyboardHidden.put(nav,open);
         cancelIdle(nav);
+        android.animation.ValueAnimator entrance=entranceAnimations.remove(nav);
+        if (entrance!=null) entrance.cancel();
         android.animation.ValueAnimator fade = hideAnimations.remove(nav);
         if (fade != null) fade.cancel();
         android.animation.ValueAnimator shrink = scrollAnimations.remove(nav);
@@ -266,9 +334,11 @@ final class FloatingBar {
             android.widget.ImageView image = (android.widget.ImageView)fab;
             // Keep the glyph's visual share constant even if the native FAB is
             // remeasured at a different size after an orientation change.
-            int padding = Math.max(0,Math.round(fab.getWidth()*(44f-26f)/88f));
+            int padding = Math.max(0,Math.round(fab.getWidth()*(44f-28f)/88f));
             if (image.getPaddingLeft()!=padding || image.getPaddingTop()!=padding || image.getPaddingRight()!=padding || image.getPaddingBottom()!=padding) image.setPadding(padding,padding,padding,padding);
-            if (image.getScaleType()!=android.widget.ImageView.ScaleType.FIT_CENTER) image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            if (image.getScaleType()!=android.widget.ImageView.ScaleType.MATRIX) image.setScaleType(android.widget.ImageView.ScaleType.MATRIX);
+            android.graphics.Matrix matrix=fabIconMatrix(fab);
+            if (matrix!=null && !matrix.equals(image.getImageMatrix())) image.setImageMatrix(matrix);
         }
         fab.setPivotX(fab.getWidth()/2f); fab.setPivotY(fab.getHeight()/2f);
         if (Math.abs(fab.getScaleX()-factor)>0.001f) { fab.setScaleX(factor); fab.setScaleY(factor); }
@@ -299,6 +369,21 @@ final class FloatingBar {
         if (Boolean.TRUE.equals(compact.get(nav))) nav.postDelayed(() -> animateCompact(nav,false),250);
     }
     static Float fabScale(View view) { return desiredFabScale.get(view); }
+    static android.graphics.Matrix fabIconMatrix(View view) {
+        if (!desiredFabScale.containsKey(view) || !(view instanceof android.widget.ImageView)) return null;
+        android.widget.ImageView image=(android.widget.ImageView)view;
+        android.graphics.drawable.Drawable drawable=image.getDrawable();
+        if (drawable==null || drawable.getIntrinsicWidth()<=0 || drawable.getIntrinsicHeight()<=0) return null;
+        int width=image.getWidth()-image.getPaddingLeft()-image.getPaddingRight();
+        int height=image.getHeight()-image.getPaddingTop()-image.getPaddingBottom();
+        if (width<=0 || height<=0) return null;
+        float target=Math.min(Math.min(width,height),view.getWidth()*28f/44f);
+        float scale=Math.min(target/drawable.getIntrinsicWidth(),target/drawable.getIntrinsicHeight());
+        android.graphics.Matrix matrix=new android.graphics.Matrix();
+        matrix.setScale(scale,scale);
+        matrix.postTranslate((width-drawable.getIntrinsicWidth()*scale)/2f,(height-drawable.getIntrinsicHeight()*scale)/2f);
+        return matrix;
+    }
     static Float fabTranslation(View view,String axis) { return "X".equals(axis) ? desiredFabX.get(view) : desiredFabY.get(view); }
     static boolean navTouch(Activity activity,android.view.MotionEvent event) {
         View root = activity.getWindow().getDecorView();
@@ -349,7 +434,9 @@ final class FloatingBar {
                 icon = selector;
             }
             // Native item handles selected state and icon tint, including animated transitions.
-            XposedHelpers.callMethod(item,"setIcon",icon);
+            try {
+                if (XposedHelpers.callMethod(item,"getIcon")!=icon) XposedHelpers.callMethod(item,"setIcon",icon);
+            } catch (Throwable ignored) { XposedHelpers.callMethod(item,"setIcon",icon); }
         } catch (Throwable ignored) { }
     }
     private static void alignUpdatesBadge(Activity activity,View item) {
@@ -452,9 +539,10 @@ final class FloatingBar {
         {
             int id = a.getResources().getIdentifier("conversations_row_message_count", "id", a.getPackageName());
             final int[] unreadRows = {0};
-            View list = visibleConversationList(root);
-            countUnreadRows(list == null ? root : list, id, unreadRows);
-            if (unreadRows[0] == 0) badge.setVisibility(View.GONE);
+            View list = conversationList(root,NativePages.GROUPS);
+            if (list==null) return;
+            countUnreadRows(list,id,unreadRows);
+            if (unreadRows[0] == 0) { if (badge.getVisibility()!=View.GONE) badge.setVisibility(View.GONE); }
             else { String count = unreadRows[0] > 99 ? "99+" : String.valueOf(unreadRows[0]); if (!count.contentEquals(badge.getText())) badge.setText(count); if (badge.getVisibility() != View.VISIBLE) badge.setVisibility(View.VISIBLE); }
         }
     }
@@ -470,9 +558,10 @@ final class FloatingBar {
             badge.setVisibility(View.GONE); chatBadges.put(chats,badge);
         }
         int rowId = a.getResources().getIdentifier("conversations_row_message_count", "id", a.getPackageName());
-        View list = visibleConversationList(root);
+        View list = conversationList(root,NativePages.CHATS);
+        if (list==null) return;
         final int[] unreadRows = {0};
-        countUnreadRows(list == null ? root : list, rowId, unreadRows);
+        countUnreadRows(list,rowId,unreadRows);
         if (unreadRows[0] == 0) {
             if (badge.getVisibility() != View.GONE) badge.setVisibility(View.GONE);
             return;
@@ -490,42 +579,32 @@ final class FloatingBar {
         }
         if (view instanceof ViewGroup) for (int i=0;i<((ViewGroup)view).getChildCount();i++) countUnreadRows(((ViewGroup)view).getChildAt(i), id, count);
     }
-    private static View visibleConversationList(View root) {
-        int[] rootLocation=new int[2],bestArea={0};
-        root.getLocationOnScreen(rootLocation);
-        return findVisibleConversationList(root,root,rootLocation,bestArea);
+    static void registerConversationPage(View page,int role) {
+        conversationPageRoles.put(page,role);
     }
-    private static View findVisibleConversationList(View view,View root,int[] rootLocation,int[] bestArea) {
-        View best=null;
-        if (view.getId()==android.R.id.list && view.isShown()) {
-            int[] location=new int[2]; view.getLocationOnScreen(location);
-            int left=location[0]-rootLocation[0],top=location[1]-rootLocation[1];
-            int width=Math.max(0,Math.min(root.getWidth(),left+view.getWidth())-Math.max(0,left));
-            int height=Math.max(0,Math.min(root.getHeight(),top+view.getHeight())-Math.max(0,top));
-            int area=width*height;
-            if (area>bestArea[0]) { bestArea[0]=area; best=view; }
+    private static View conversationList(View root,int role) {
+        for (java.util.Map.Entry<View,Integer> entry:conversationPageRoles.entrySet()) {
+            View page=entry.getKey();
+            if (page==null || entry.getValue()!=role || !page.isAttachedToWindow() || page.getRootView()!=root.getRootView()) continue;
+            View list=page.findViewById(android.R.id.list);
+            if (list instanceof ViewGroup && ((ViewGroup)list).getChildCount()>0) return list;
         }
-        if (view instanceof ViewGroup) {
-            ViewGroup group=(ViewGroup)view;
-            for (int i=0;i<group.getChildCount();i++) {
-                View candidate=findVisibleConversationList(group.getChildAt(i),root,rootLocation,bestArea);
-                if (candidate!=null) best=candidate;
-            }
-        }
-        return best;
+        return null;
     }
     private static void hideNativeBadge(View item) {
+        boolean changed=false;
         for (Class<?> type=item.getClass();type!=null;type=type.getSuperclass()) {
             for (java.lang.reflect.Method method:type.getDeclaredMethods()) {
-                if (!(method.getName().equals("removeBadge") || method.getName().equals("getBadge"))) continue;
+                if (!method.getName().equals("getBadge") || method.getParameterCount()!=0) continue;
                 try {
                     method.setAccessible(true);
-                    Object badge=method.getName().equals("getBadge")?method.invoke(item):null;
+                    Object badge=method.invoke(item);
                     if (badge!=null) {
                         try { XposedHelpers.callMethod(badge,"setVisible",false,false); }
                         catch (Throwable ignored) { try { XposedHelpers.callMethod(badge,"setVisible",false); } catch (Throwable ignoredAgain) { } }
+                        try { XposedHelpers.callMethod(item,"removeBadge"); } catch (Throwable ignored) { }
+                        changed=true;
                     }
-                    if (method.getName().equals("removeBadge")) method.invoke(item);
                 } catch (Throwable ignored) { }
             }
             for (java.lang.reflect.Field field:type.getDeclaredFields()) {
@@ -537,9 +616,10 @@ final class FloatingBar {
                     try { XposedHelpers.callMethod(badge,"setVisible",false,false); }
                     catch (Throwable ignored) { try { XposedHelpers.callMethod(badge,"setVisible",false); } catch (Throwable ignoredAgain) { } }
                     try { field.set(item,null); } catch (Throwable ignored) { }
+                    changed=true;
                 } catch (Throwable ignored) { }
             }
         }
-        item.invalidate();
+        if (changed) item.invalidate();
     }
 }

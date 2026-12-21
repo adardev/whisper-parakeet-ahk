@@ -93,7 +93,15 @@ final class NativePages {
                 Object old = p.getObjectExtra("originalPage");
                 if (old == null) return;
                 Object current = XposedHelpers.callMethod(p.thisObject,"getCurrentItem");
-                if (!old.equals(current)) XposedBridge.log("Nemotron pager selected " + old + " -> " + current);
+                if (!old.equals(current)) {
+                    XposedBridge.log("Nemotron pager selected " + old + " -> " + current);
+                    View pagerView=(View)p.thisObject;
+                    Runnable refresh=() -> {
+                        if (pagerView.isAttachedToWindow()) HomeChrome.apply(pagerView.getRootView(),CHATS);
+                    };
+                    pagerView.post(refresh);
+                    pagerView.postDelayed(refresh,300);
+                }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"onScrollChanged",int.class,int.class,int.class,int.class,new XC_MethodHook() {
@@ -114,6 +122,7 @@ final class NativePages {
             @Override protected void afterHookedMethod(MethodHookParam p) {
                 if (!enabled || role(p.thisObject) == 0) return;
                 View root = (View)p.args[0];
+                FloatingBar.registerConversationPage(root,role(p.thisObject));
                 Object page = p.thisObject;
                 root.post(() -> {
                     if (!root.isAttachedToWindow()) return;

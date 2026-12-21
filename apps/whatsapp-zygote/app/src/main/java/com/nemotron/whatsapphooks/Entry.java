@@ -15,6 +15,8 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 public final class Entry implements IXposedHookLoadPackage {
     private static volatile boolean supportedBuild;
+    private static int[] blockedAiIds,secondaryFabIds,aiGlyphIds;
+    private static int pagerId;
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
         if (!"com.whatsapp".equals(p.packageName) || !"com.whatsapp".equals(p.processName)) return;
         XposedHelpers.findAndHookMethod(Application.class,"attach",Context.class,new XC_MethodHook() {
@@ -32,6 +34,10 @@ public final class Entry implements IXposedHookLoadPackage {
         try { supportedBuild = "2.26.49.97".equals(context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName); }
         catch (Throwable ignored) { supportedBuild = false; }
         if (!supportedBuild) { de.robv.android.xposed.XposedBridge.log("Nemotron: unsupported WhatsApp build; hooks skipped"); return; }
+        aiGlyphIds=ids(context,"meta_ai_fab_prebuilt_logo","muse_fab_prebuilt_avatar","muse_fab_avatar_photo","muse_fab_avatar_video_stub");
+        blockedAiIds=ids(context,"fab_third","extended_mini_fab","meta_ai_fab_prebuilt_logo","muse_fab_prebuilt_avatar","muse_fab_avatar_photo","muse_fab_avatar_video_stub");
+        secondaryFabIds=ids(context,"fab_second","extended_fab_second","fab_top_accessory");
+        pagerId=context.getResources().getIdentifier("pager","id",context.getPackageName());
         installFeature("settings storage",() -> FeatureSettings.initialize(context));
         installFeature("retention metadata",() -> RetainedItems.initialize(context));
         installFeature("native navigation",() -> NativePages.install(loader));
@@ -50,11 +56,51 @@ public final class Entry implements IXposedHookLoadPackage {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View view = (View) param.thisObject;
                 try {
-                    if (!supportedBuild) return;
-                    if (!"com.whatsapp".equals(view.getContext().getPackageName()) || view.getId() == View.NO_ID) return;
-                    String name = view.getResources().getResourceEntryName(view.getId());
-                    if ("fab_third".equals(name) || "extended_mini_fab".equals(name)) param.args[0] = View.GONE;
+                    if (supportedBuild && unwantedAiControl(view)) param.args[0] = View.GONE;
                 } catch (RuntimeException ignored) { }
+            }
+        });
+        XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                if (supportedBuild) suppressAiControl((View)p.thisObject);
+            }
+        });
+        XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                if (supportedBuild) suppressAiControl((View)p.thisObject);
+            }
+        });
+        XposedHelpers.findAndHookMethod(View.class,"setContentDescription",CharSequence.class,new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                if (supportedBuild) suppressAiControl((View)p.thisObject);
+            }
+        });
+        XposedHelpers.findAndHookMethod(View.class,"setAlpha",float.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                if (supportedBuild && FloatingBar.entranceMasked((View)p.thisObject)) p.args[0]=0f;
+            }
+        });
+        XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"alpha",float.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
+                if (supportedBuild && FloatingBar.entranceMasked(view)) p.args[0]=0f;
+            }
+        });
+        XposedHelpers.findAndHookMethod(ViewGroup.class,"drawChild",android.graphics.Canvas.class,View.class,long.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                if (supportedBuild && unwantedAiControl((View)p.args[1])) p.setResult(false);
+            }
+        });
+        XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageMatrix",android.graphics.Matrix.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                if (!supportedBuild) return;
+                android.graphics.Matrix matrix=FloatingBar.fabIconMatrix((View)p.thisObject);
+                if (matrix!=null) p.args[0]=matrix;
+            }
+        });
+        XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setScaleType",android.widget.ImageView.ScaleType.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                if (supportedBuild && FloatingBar.fabScale((View)p.thisObject)!=null) p.args[0]=android.widget.ImageView.ScaleType.MATRIX;
             }
         });
         for (String axis : new String[]{"setScaleX","setScaleY"}) {
@@ -132,6 +178,59 @@ public final class Entry implements IXposedHookLoadPackage {
                 root.post(() -> { FloatingBar.install(activity, root); FloatingBar.resume(root); });
             }
         });
+    }
+
+    private static int[] ids(Context context,String... names) {
+        int[] result=new int[names.length];
+        for (int i=0;i<names.length;i++) result[i]=context.getResources().getIdentifier(names[i],"id",context.getPackageName());
+        return result;
+    }
+    private static boolean contains(int[] values,int id) {
+        if (values==null || id==View.NO_ID || id==0) return false;
+        for (int value:values) if (id==value) return true;
+        return false;
+    }
+
+    private static boolean unwantedAiControl(View view) {
+        int id=view.getId();
+        if (contains(blockedAiIds,id)) return true;
+        if (contains(secondaryFabIds,id)) {
+            View pager=pagerId==0?null:view.getRootView().findViewById(pagerId);
+            if (pager!=null) try {
+                int page=(Integer)XposedHelpers.callMethod(pager,"getCurrentItem");
+                if (page>=0 && page<=3) return true;
+            } catch (Throwable ignored) { }
+            Context context=view.getContext();
+            while (context instanceof android.content.ContextWrapper && !(context instanceof Activity)) {
+                Context base=((android.content.ContextWrapper)context).getBaseContext();
+                if (base==context || base==null) break;
+                context=base;
+            }
+            if ("com.whatsapp.home.ui.HomeActivity".equals(context.getClass().getName())) {
+                try {
+                    int page=XposedHelpers.getIntField(context,"A01");
+                    if (page==0 || page==NativePages.CHATS || page==NativePages.GROUPS || page==NativePages.UPDATES || page==NativePages.YOU) return true;
+                } catch (Throwable ignored) { }
+            }
+            CharSequence label=view.getContentDescription();
+            if (label!=null) {
+                String description=label.toString().toLowerCase(java.util.Locale.ROOT);
+                if (description.contains("meta ai") || description.contains("muse")) return true;
+            }
+            for (int child : aiGlyphIds) if (child!=0 && view.findViewById(child)!=null) return true;
+        }
+        return false;
+    }
+
+    private static void suppressAiControl(View view) {
+        if (!unwantedAiControl(view)) return;
+        if (view.getVisibility()!=View.GONE) view.setVisibility(View.GONE);
+        for (View parent=view.getParent() instanceof View?(View)view.getParent():null;parent!=null;parent=parent.getParent() instanceof View?(View)parent.getParent():null) {
+            if (unwantedAiControl(parent)) {
+                if (parent.getVisibility()!=View.GONE) parent.setVisibility(View.GONE);
+                return;
+            }
+        }
     }
 
     private static void applyAmoled(Activity activity) {
