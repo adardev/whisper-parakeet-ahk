@@ -1,22 +1,20 @@
 package com.nemotron.whatsapphooks;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
-import android.graphics.PorterDuff;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.LinearLayout;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.RelativeLayout;
-import android.widget.ImageView;
 import java.util.WeakHashMap;
 import de.robv.android.xposed.XposedHelpers;
 
@@ -72,7 +70,6 @@ final class ConversationChrome {
             if (toolbar.getPaddingStart()!=inset || toolbar.getPaddingEnd()!=inset)
                 toolbar.setPaddingRelative(inset,toolbar.getPaddingTop(),inset,toolbar.getPaddingBottom());
             constrainContactText((ViewGroup)toolbar,contact);
-            tintActionIcons((ViewGroup)toolbar);
             chrome.invalidateSelf();
         } else if (chrome != null && toolbar.getBackground() == chrome) {
             toolbar.setBackground(chrome.original);
@@ -82,31 +79,50 @@ final class ConversationChrome {
             resetPillPosition(find(toolbar,"conversation_contact_photo"));
             View actionMenu=findActionMenu((ViewGroup)toolbar);
             resetPillPosition(actionMenu);
-            restoreActionIconTints((ViewGroup)toolbar);
         }
 
         View footer = find(root,"footer");
         View entry = find(root,"edit_layout");
         View container = find(root,"footer_container");
         View layout = find(root,"conversation_layout");
+        View bannerContainer=find(root,"banner_container");
+        View bannerContent=find(root,"banner_content");
+        View readOnlyContainer=find(root,"read_only_chat_info_container");
+        View readOnlyContent=find(root,"read_only_chat_info_content");
         clear(layout);
+        clear(bannerContainer);
+        clear(bannerContent);
+        clear(readOnlyContainer);
+        clear(readOnlyContent);
+        if (bannerContainer instanceof ViewGroup) {
+            ((ViewGroup)bannerContainer).setClipChildren(false);
+            ((ViewGroup)bannerContainer).setClipToPadding(false);
+        }
+        if (bannerContent instanceof ViewGroup) {
+            ((ViewGroup)bannerContent).setClipChildren(false);
+            ((ViewGroup)bannerContent).setClipToPadding(false);
+        }
+        if (readOnlyContainer instanceof ViewGroup) {
+            ((ViewGroup)readOnlyContainer).setClipChildren(false);
+            ((ViewGroup)readOnlyContainer).setClipToPadding(false);
+        }
+        if (readOnlyContent instanceof ViewGroup) {
+            ((ViewGroup)readOnlyContent).setClipChildren(false);
+            ((ViewGroup)readOnlyContent).setClipToPadding(false);
+        }
         for (View view : new View[]{footer,container,find(root,"emoji_popup_anchor"),entry}) clear(view);
 
-        int top = 0, bottom = 0;
-        // The directly adjacent native body can extend below the toolbar while the
-        // original list padding keeps its first message accessible.
-        if (header.getParent() == conversation && conversation instanceof LinearLayout) {
-            ViewGroup parent = (ViewGroup)conversation;
-            int index = parent.indexOfChild(header)+1;
-            if (index < parent.getChildCount()) {
-                View body = parent.getChildAt(index);
-                if (layout != null && ancestorOf(body,layout) && body.getLayoutParams() instanceof LinearLayout.LayoutParams) {
-                    top = normal ? toolbar.getHeight() : 0;
-                    LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)body.getLayoutParams();
-                    if (params.topMargin != -top) { params.topMargin = -top; body.setLayoutParams(params); }
-                    if (normal && header.getElevation() < dp(header,16)) header.setElevation(dp(header,16));
-                }
+        int top = normal ? toolbar.getHeight() : 0, bottom = 0;
+        if (layout!=null && layout.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            Integer baseTop=(Integer)XposedHelpers.getAdditionalInstanceField(layout,"nemotron.conversation.base.top.margin");
+            if (baseTop==null) {
+                baseTop=((ViewGroup.MarginLayoutParams)layout.getLayoutParams()).topMargin;
+                XposedHelpers.setAdditionalInstanceField(layout,"nemotron.conversation.base.top.margin",baseTop);
             }
+            ViewGroup.MarginLayoutParams params=(ViewGroup.MarginLayoutParams)layout.getLayoutParams();
+            int topMargin=baseTop-top;
+            if (params.topMargin!=topMargin) { params.topMargin=topMargin; layout.setLayoutParams(params); }
+            if (normal && header.getElevation()<dp(header,16)) header.setElevation(dp(header,16));
         }
         View content = list.getParent() instanceof View ? (View)list.getParent() : null;
         // Extend beneath the composer alone, while preserving space for the keyboard,
@@ -138,7 +154,9 @@ final class ConversationChrome {
         if (pinned!=null && pinned.isShown()) {
             setPillBackground(pinned,0xfa191b1d,dp(pinned,18));
             setMargins(pinned,dp(pinned,10),dp(pinned,6));
+            pinned.setClipToOutline(true);
             pinned.setElevation(dp(pinned,20));
+            unclipAncestors(pinned,root);
             if (normal && toolbar.getHeight()>0) {
                 int[] bar=new int[2],banner=new int[2];
                 toolbar.getLocationOnScreen(bar); pinned.getLocationOnScreen(banner);
@@ -167,6 +185,16 @@ final class ConversationChrome {
         }
     }
 
+    private static void unclipAncestors(View child,View root) {
+        for (View view=child.getParent() instanceof View?(View)child.getParent():null;view!=null;view=view.getParent() instanceof View?(View)view.getParent():null) {
+            if (view instanceof ViewGroup) {
+                ((ViewGroup)view).setClipChildren(false);
+                ((ViewGroup)view).setClipToPadding(false);
+            }
+            if (view==root) break;
+        }
+    }
+
     private static void setPillBackground(View view,int color,float radius) {
         Object saved=XposedHelpers.getAdditionalInstanceField(view,"nemotron.notice.background");
         GradientDrawable bg=saved instanceof GradientDrawable?(GradientDrawable)saved:new GradientDrawable();
@@ -184,11 +212,6 @@ final class ConversationChrome {
         lp.setMarginStart(horizontal); lp.setMarginEnd(horizontal); lp.topMargin=vertical; lp.bottomMargin=vertical; view.setLayoutParams(lp);
     }
 
-    private static boolean ancestorOf(View parent,View child) {
-        for (View view=child; view!=null; view=view.getParent() instanceof View ? (View)view.getParent() : null)
-            if (view == parent) return true;
-        return false;
-    }
     private static View find(View root,String name) {
         if (root == null) return null;
         int id = root.getResources().getIdentifier(name,"id",root.getContext().getPackageName());
@@ -201,61 +224,6 @@ final class ConversationChrome {
             if (child.getClass().getName().contains("ActionMenuView")) return child;
         }
         return null;
-    }
-    private static void tintActionIcons(ViewGroup toolbar) {
-        View menu=findActionMenu(toolbar);
-        if (menu instanceof ViewGroup) tintImages((ViewGroup)menu);
-    }
-    private static void tintImages(ViewGroup parent) {
-        for (int i=0;i<parent.getChildCount();i++) {
-            View child=parent.getChildAt(i);
-            if (child instanceof ImageView) {
-                ImageView icon=(ImageView)child;
-                String idName="";
-                try { idName=icon.getResources().getResourceEntryName(icon.getId()); } catch (Throwable ignored) { }
-                if (idName.startsWith("menuitem_")) {
-                    if (XposedHelpers.getAdditionalInstanceField(icon,"nemotron.icon.tint.saved")==null) {
-                        XposedHelpers.setAdditionalInstanceField(icon,"nemotron.icon.tint.saved",Boolean.TRUE);
-                        XposedHelpers.setAdditionalInstanceField(icon,"nemotron.icon.tint.original",icon.getImageTintList());
-                        XposedHelpers.setAdditionalInstanceField(icon,"nemotron.icon.alpha.original",icon.getImageAlpha());
-                        XposedHelpers.setAdditionalInstanceField(icon,"nemotron.icon.view.alpha.original",icon.getAlpha());
-                        XposedHelpers.setAdditionalInstanceField(icon,"nemotron.icon.filter.original",icon.getColorFilter());
-                    }
-                    ColorStateList whiteTint=ColorStateList.valueOf(0xfff5f5f5);
-                    if (!whiteTint.equals(icon.getImageTintList())) icon.setImageTintList(whiteTint);
-                    icon.setColorFilter(0xfff5f5f5,PorterDuff.Mode.SRC_IN);
-                    if (icon.getImageAlpha()!=255) icon.setImageAlpha(255);
-                    if (icon.getAlpha()!=1f) icon.setAlpha(1f);
-                }
-            }
-            if (child instanceof ViewGroup) tintImages((ViewGroup)child);
-        }
-    }
-    private static void restoreActionIconTints(ViewGroup toolbar) {
-        View menu=findActionMenu(toolbar);
-        if (menu instanceof ViewGroup) restoreImages((ViewGroup)menu);
-    }
-    private static void restoreImages(ViewGroup parent) {
-        for (int i=0;i<parent.getChildCount();i++) {
-            View child=parent.getChildAt(i);
-            if (child instanceof ImageView && Boolean.TRUE.equals(XposedHelpers.getAdditionalInstanceField(child,"nemotron.icon.tint.saved"))) {
-                Object original=XposedHelpers.getAdditionalInstanceField(child,"nemotron.icon.tint.original");
-                ((ImageView)child).setImageTintList(original instanceof ColorStateList?(ColorStateList)original:null);
-                Object alpha=XposedHelpers.getAdditionalInstanceField(child,"nemotron.icon.alpha.original");
-                if (alpha instanceof Integer) ((ImageView)child).setImageAlpha((Integer)alpha);
-                Object viewAlpha=XposedHelpers.getAdditionalInstanceField(child,"nemotron.icon.view.alpha.original");
-                if (viewAlpha instanceof Float) child.setAlpha((Float)viewAlpha);
-                Object filter=XposedHelpers.getAdditionalInstanceField(child,"nemotron.icon.filter.original");
-                if (filter instanceof android.graphics.ColorFilter) ((ImageView)child).setColorFilter((android.graphics.ColorFilter)filter);
-                else ((ImageView)child).clearColorFilter();
-                XposedHelpers.removeAdditionalInstanceField(child,"nemotron.icon.tint.saved");
-                XposedHelpers.removeAdditionalInstanceField(child,"nemotron.icon.tint.original");
-                XposedHelpers.removeAdditionalInstanceField(child,"nemotron.icon.alpha.original");
-                XposedHelpers.removeAdditionalInstanceField(child,"nemotron.icon.view.alpha.original");
-                XposedHelpers.removeAdditionalInstanceField(child,"nemotron.icon.filter.original");
-            }
-            if (child instanceof ViewGroup) restoreImages((ViewGroup)child);
-        }
     }
     private static float baseTranslation(View view) {
         Object value=XposedHelpers.getAdditionalInstanceField(view,"nemotron.pill.base.translation");
@@ -356,6 +324,8 @@ final class ConversationChrome {
         Drawable navigationIcon;
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final RectF bounds = new RectF();
+        float animatedLeft=Float.NaN,animatedRight=Float.NaN,targetLeft=Float.NaN,targetRight=Float.NaN;
+        ValueAnimator pillAnimator;
         Chrome(ViewGroup toolbar,View contact) {
             this.toolbar=toolbar; this.contact=contact; original=toolbar.getBackground();
             startPadding=toolbar.getPaddingStart(); endPadding=toolbar.getPaddingEnd();
@@ -410,7 +380,33 @@ final class ConversationChrome {
                 if (left>=start) end=Math.min(end,left-gap); else start=Math.max(start,right+gap);
                 pill(canvas,Math.max(left-dp(toolbar,3),outer),Math.min(right+dp(toolbar,3),toolbar.getWidth()-outer));
             }
-            pill(canvas,Math.max(start-dp(toolbar,5),outer),Math.min(end,toolbar.getWidth()-outer));
+            float leftTarget=Math.max(start-dp(toolbar,5),outer);
+            float rightTarget=Math.min(end,toolbar.getWidth()-outer);
+            float[] animated=animateContactPill(leftTarget,rightTarget);
+            pill(canvas,animated[0],animated[1]);
+        }
+        private float[] animateContactPill(float left,float right) {
+            if (Float.isNaN(animatedLeft) || Float.isNaN(animatedRight)) {
+                animatedLeft=targetLeft=left; animatedRight=targetRight=right;
+                return new float[]{left,right};
+            }
+            float threshold=dp(toolbar,2);
+            if (Math.abs(left-targetLeft)>threshold || Math.abs(right-targetRight)>threshold) {
+                if (pillAnimator!=null) pillAnimator.cancel();
+                float fromLeft=animatedLeft,fromRight=animatedRight;
+                targetLeft=left; targetRight=right;
+                pillAnimator=ValueAnimator.ofFloat(0f,1f);
+                pillAnimator.setDuration(180L);
+                pillAnimator.setInterpolator(new DecelerateInterpolator());
+                pillAnimator.addUpdateListener(animation -> {
+                    float fraction=(Float)animation.getAnimatedValue();
+                    animatedLeft=fromLeft+(targetLeft-fromLeft)*fraction;
+                    animatedRight=fromRight+(targetRight-fromRight)*fraction;
+                    invalidateSelf();
+                });
+                pillAnimator.start();
+            }
+            return new float[]{animatedLeft,animatedRight};
         }
         private void pill(Canvas canvas,float left,float right) {
             float inset=dp(toolbar,4);

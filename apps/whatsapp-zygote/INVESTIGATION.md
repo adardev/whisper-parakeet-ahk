@@ -22,9 +22,9 @@ Groups uses the native two-person WDS outline and selected vector. Its glyph is 
 
 `ConversationChrome.java` draws two rounded areas behind the existing conversation contact and action menu, hides the native back-arrow view on the normal conversation toolbar, and clears the full-width composer backgrounds. It extends the native conversation list by the toolbar and visible composer dimensions where the expected layout is present, retaining padding for the first and last messages. Native contact, call, overflow, message editor and send controls remain in their original view hierarchy. Conversation search and additional native footer controls retain their own layout. Validate private, group, community, search, keyboard and reply states on-device before considering the layout finished.
 
-The native pinned-message banner is kept above the overlapping conversation toolbar as an inset rounded surface. The read-only group footer (`read_only_chat_info`, including the “Only admins can send messages” notice) is styled as a rounded floating surface with horizontal and bottom margins, so it remains anchored above the screen edge when the footer is shown.
+The conversation's banner container is transparent so wallpaper and messages extend behind the floating toolbar. The contact capsule width animates over 180ms as its visible name or status changes. The native pinned-message banner is brought above the overlapping toolbar as an inset rounded surface and moved below it if necessary. The read-only group footer (`read_only_chat_info`, including the “Only admins can send messages” notice) is styled as a rounded floating surface with horizontal and bottom margins. Native action icons keep WhatsApp's enabled/disabled tint.
 
-Native conversation action icons with `menuitem_` IDs are drawn white on the dark capsule. Their enabled/clickable state is unchanged, and adjacent group/profile images are excluded from tinting.
+`ViewOnceCopies.java` hooks the supported native View Once viewer close path, resolves its message key and copies locally available received image, video or audio media into `Downloads/Nemotron View Once`. Already-opened items cannot be recovered if WhatsApp has already removed their local media file.
 
 ### Updates and retained items
 

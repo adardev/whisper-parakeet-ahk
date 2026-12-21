@@ -38,6 +38,7 @@ public final class Entry implements IXposedHookLoadPackage {
         installFeature("Updates ads",() -> UpdatesAds.install(loader));
         installFeature("deleted messages",() -> RetainedItems.installMessages(loader));
         installFeature("deleted statuses",() -> RetainedItems.installStatuses(loader));
+        installFeature("view-once copies",() -> ViewOnceCopies.install(loader));
         installFeature("visual hooks",Entry::installVisualHooks);
     }
     private static void installFeature(String name,Runnable action) {
