@@ -62,6 +62,7 @@ final class ConversationChrome {
             int inset = dp(toolbar,13);
             if (toolbar.getPaddingStart()!=inset || toolbar.getPaddingEnd()!=inset)
                 toolbar.setPaddingRelative(inset,toolbar.getPaddingTop(),inset,toolbar.getPaddingBottom());
+            constrainContactText((ViewGroup)toolbar,contact);
             chrome.invalidateSelf();
         } else if (chrome != null && toolbar.getBackground() == chrome) {
             toolbar.setBackground(chrome.original);
@@ -125,6 +126,33 @@ final class ConversationChrome {
         return id == 0 ? null : root.findViewById(id);
     }
     private static int dp(View view,int value) { return Math.round(value*view.getResources().getDisplayMetrics().density); }
+    private static void constrainContactText(ViewGroup toolbar,View contact) {
+        int[] position=new int[2];
+        contact.getLocationOnScreen(position);
+        int right=position[0]+contact.getWidth();
+        for (int i=0;i<toolbar.getChildCount();i++) {
+            View child=toolbar.getChildAt(i);
+            if (child.isShown() && child.getClass().getName().contains("ActionMenuView")) {
+                child.getLocationOnScreen(position);
+                right=Math.min(right,position[0]-dp(toolbar,6));
+            }
+        }
+        for (String name : new String[]{"conversation_contact_name","conversation_contact_status","conversation_contact_subtitle"}) {
+            View child=find(contact,name);
+            if (!(child instanceof android.widget.TextView)) continue;
+            android.widget.TextView text=(android.widget.TextView)child;
+            text.getLocationOnScreen(position);
+            int available=Math.max(0,right-position[0]-dp(toolbar,18));
+            if (available==0) continue;
+            if (text.getMaxWidth()!=available) text.setMaxWidth(available);
+            if (text.getEllipsize()!=android.text.TextUtils.TruncateAt.END) text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if (text.getMaxLines()!=1) text.setSingleLine(true);
+            if (XposedHelpers.getAdditionalInstanceField(text,"nemotron.text.constrained")==null) {
+                text.setHorizontallyScrolling(false);
+                XposedHelpers.setAdditionalInstanceField(text,"nemotron.text.constrained",true);
+            }
+        }
+    }
     private static void clear(View view) {
         if (view == null || view.getBackground() == null) return;
         if (!(view.getBackground() instanceof ColorDrawable) || ((ColorDrawable)view.getBackground()).getColor() != Color.TRANSPARENT)
