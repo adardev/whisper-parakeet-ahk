@@ -1,0 +1,5 @@
+plugins { id 'com.android.application' }
+android { namespace 'com.nemotron.whatsapphooks'; compileSdk 36
+    defaultConfig { applicationId 'com.nemotron.whatsapphooks'; minSdk 28; targetSdk 32; versionCode 1; versionName '0.1' }
+}
+dependencies { compileOnly 'de.robv.android.xposed:api:82' }

@@ -1,0 +1,339 @@
+package com.nemotron.whatsapphooks;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import android.view.Gravity;
+import android.graphics.Typeface;
+import java.util.WeakHashMap;
+import de.robv.android.xposed.XposedHelpers;
+
+final class FloatingBar {
+    private static final WeakHashMap<View, Boolean> configured = new WeakHashMap<>();
+    private static final WeakHashMap<View,Runnable> scrollIdle = new WeakHashMap<>();
+    private static final WeakHashMap<View,Boolean> compact = new WeakHashMap<>();
+    private static final WeakHashMap<View,android.animation.ValueAnimator> scrollAnimations = new WeakHashMap<>();
+    private static final WeakHashMap<View,android.animation.ValueAnimator> alignAnimations = new WeakHashMap<>();
+    private static final WeakHashMap<View,Float> fabPresence = new WeakHashMap<>();
+    private static final WeakHashMap<View,Boolean> fabTargets = new WeakHashMap<>();
+    private static final WeakHashMap<View,Float> desiredFabScale = new WeakHashMap<>();
+    private static final WeakHashMap<View,View[]> navTargets = new WeakHashMap<>();
+    private static final WeakHashMap<Activity,Integer> pressedTab = new WeakHashMap<>();
+    private static final WeakHashMap<View, TextView> groupBadges = new WeakHashMap<>();
+    private static final WeakHashMap<View, TextView> sectionTitles = new WeakHashMap<>();
+    private static int dp(Activity a, int value) { return Math.round(value * a.getResources().getDisplayMetrics().density); }
+    static void install(Activity a, View root) {
+        int id = a.getResources().getIdentifier("bottom_nav", "id", a.getPackageName());
+        View view = root.findViewById(id);
+        if (!(view instanceof ViewGroup)) return;
+        ViewGroup nav = (ViewGroup)view;
+        if (nav.getChildCount() == 0 || !(nav.getChildAt(0) instanceof ViewGroup)) return;
+        ViewGroup menu = (ViewGroup)nav.getChildAt(0);
+        View chats = null, groups = null, updates = null, you = null, calls = null;
+        for (int i=0;i<menu.getChildCount();i++) {
+            View item = menu.getChildAt(i);
+            if (hasLabel(item,"Chats")) chats = item;
+            else if (hasLabel(item,"Groups") || hasLabel(item,"Communities")) groups = item;
+            else if (hasLabel(item,"Updates")) updates = item;
+            else if (hasLabel(item,"You")) you = item;
+            else if (hasLabel(item,"Calls")) calls = item;
+        }
+        if (chats == null || groups == null || updates == null || you == null) return;
+        if (calls != null) calls.setVisibility(View.GONE);
+        rename(groups);
+        if (!"Groups".contentEquals(groups.getContentDescription() == null ? "" : groups.getContentDescription())) groups.setContentDescription("Groups");
+        int selected = XposedHelpers.getIntField(a, "A01");
+        setSectionTitle(root, selected == NativePages.GROUPS ? "Groups" : "WhatsApp");
+        GroupSearch.bindToolbar(a, root);
+        if (selected == NativePages.GROUPS) updateGroupBadge(a, root, groups);
+        hideFilters(root);
+        int dividerId = a.getResources().getIdentifier("bottom_nav_divider", "id", a.getPackageName());
+        View divider = root.findViewById(dividerId);
+        if (divider != null && divider.getVisibility() != View.GONE) divider.setVisibility(View.GONE);
+        int fabId = a.getResources().getIdentifier("fab", "id", a.getPackageName());
+        View fab = root.findViewById(fabId);
+        if (configured.containsKey(nav)) alignCluster(nav, fab, selected != NativePages.YOU);
+        if (configured.containsKey(nav)) return;
+        configured.put(nav, true);
+        groups.setTooltipText("Groups"); groups.setOnLongClickListener(v -> true);
+        View[] ordered = {chats, groups, updates, you}; navTargets.put(nav,ordered);
+        String[] labels = {"Chats", "Groups", "Updates", "You"};
+        for (int i=0;i<ordered.length;i++) { ordered[i].setContentDescription(labels[i]); ordered[i].setTooltipText(labels[i]); iconOnly(a,ordered[i]); }
+        for (int i=0;i<ordered.length;i++) {
+            if (menu.getChildAt(i) == ordered[i]) continue;
+            ViewGroup.LayoutParams lp = ordered[i].getLayoutParams();
+            menu.removeView(ordered[i]); menu.addView(ordered[i],i,lp);
+        }
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xff191b1d); bg.setCornerRadius(dp(a,32));
+        nav.setBackground(bg);
+        nav.setElevation(dp(a,8));
+        nav.setTranslationY(dp(a,18));
+        nav.setClipChildren(false); nav.setClipToPadding(false);
+        menu.setClipChildren(false); menu.setClipToPadding(false);
+        menu.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> spread(nav,menu,ordered));
+        nav.post(() -> { spread(nav,menu,ordered); alignCluster(nav,fab,selected != NativePages.YOU); });
+        if (nav.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams)nav.getLayoutParams();
+            p.leftMargin = dp(a,14); p.rightMargin = dp(a,62); p.bottomMargin = dp(a,10); p.height = dp(a,54);
+            nav.setLayoutParams(p);
+        }
+        if (nav.getParent() instanceof View) ((View)nav.getParent()).setBackgroundColor(Color.TRANSPARENT);
+        View container = (View) nav.getParent();
+        if (container instanceof ViewGroup) { ((ViewGroup)container).setClipChildren(false); ((ViewGroup)container).setClipToPadding(false); }
+        if (container.getParent() instanceof ViewGroup) {
+            ViewGroup outer = (ViewGroup)container.getParent();
+            outer.setClipChildren(false); outer.setClipToPadding(false);
+            if (outer.getParent() instanceof ViewGroup) {
+                ViewGroup host = (ViewGroup)outer.getParent();
+                host.setClipChildren(false); host.setClipToPadding(false);
+                outer.setTranslationY(0);
+                if (outer.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams op = (ViewGroup.MarginLayoutParams)outer.getLayoutParams();
+                    op.topMargin = -dp(a,90); outer.setLayoutParams(op);
+                }
+                for (int i=0;i<host.getChildCount();i++) {
+                    View child = host.getChildAt(i);
+                    if (child != outer && child.getId() == android.R.id.content && child.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                        ViewGroup.MarginLayoutParams cp = (ViewGroup.MarginLayoutParams) child.getLayoutParams();
+                        cp.height = ViewGroup.LayoutParams.MATCH_PARENT; cp.bottomMargin = 0;
+                        if (cp instanceof LinearLayout.LayoutParams) ((LinearLayout.LayoutParams)cp).weight = 0;
+                        child.setLayoutParams(cp);
+                    }
+                }
+            }
+        }
+    }
+    static void onScroll(View recycler,int dy) {
+        if (recycler.getId() != android.R.id.list || !recycler.isShown() || !recycler.isAttachedToWindow()) return;
+        View root = recycler.getRootView();
+        int navId = root.getResources().getIdentifier("bottom_nav","id",root.getContext().getPackageName());
+        View nav = root.findViewById(navId);
+        if (nav == null || !configured.containsKey(nav) || !nav.isShown()) return;
+        Runnable pending = scrollIdle.remove(nav);
+        if (pending != null) nav.removeCallbacks(pending);
+        boolean next = dy > 0;
+        if (!Boolean.valueOf(next).equals(compact.get(nav))) animateCompact(nav,next);
+        if (next) {
+            Runnable idle = () -> animateCompact(nav,false);
+            scrollIdle.put(nav,idle);
+            nav.postDelayed(idle,1100);
+        }
+    }
+    private static void animateCompact(View nav,boolean smaller) {
+        compact.put(nav,smaller);
+        nav.setPivotX(nav.getWidth()/2f);
+        nav.setPivotY(nav.getHeight());
+        android.animation.ValueAnimator prior = scrollAnimations.get(nav);
+        if (prior != null) prior.cancel();
+        android.animation.ValueAnimator animation = android.animation.ValueAnimator.ofFloat(nav.getScaleX(),smaller ? 0.86f : 1f);
+        scrollAnimations.put(nav,animation);
+        animation.setDuration(220);
+        animation.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        animation.addUpdateListener(value -> {
+            float scale = (Float)value.getAnimatedValue();
+            nav.setScaleX(scale); nav.setScaleY(scale);
+            View root = nav.getRootView();
+            View fab = root.findViewById(root.getResources().getIdentifier("fab","id",root.getContext().getPackageName()));
+            layoutCluster(nav,fab,fabPresence.getOrDefault(nav,1f));
+        });
+        animation.start();
+    }
+    private static void alignCluster(View nav,View fab,boolean showFab) {
+        boolean show = showFab && fab != null && fab.isShown();
+        float target = show ? 1f : 0f;
+        if (!fabTargets.containsKey(nav)) {
+            fabTargets.put(nav,show); fabPresence.put(nav,target); layoutCluster(nav,fab,target); return;
+        }
+        if (Boolean.valueOf(show).equals(fabTargets.get(nav))) {
+            layoutCluster(nav,fab,fabPresence.getOrDefault(nav,target)); return;
+        }
+        fabTargets.put(nav,show);
+        android.animation.ValueAnimator prior = alignAnimations.get(nav);
+        if (prior != null) prior.cancel();
+        android.animation.ValueAnimator anim = android.animation.ValueAnimator.ofFloat(fabPresence.getOrDefault(nav,target),target);
+        alignAnimations.put(nav,anim); anim.setDuration(240);
+        anim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        anim.addUpdateListener(value -> {
+            float fraction = (Float)value.getAnimatedValue(); fabPresence.put(nav,fraction); layoutCluster(nav,fab,fraction);
+        });
+        anim.start();
+    }
+    private static void layoutCluster(View nav,View fab,float presence) {
+        if (nav.getWidth() == 0) return;
+        float density = nav.getResources().getDisplayMetrics().density;
+        float size = 44*density*nav.getScaleX();
+        float navWidth = nav.getWidth()*nav.getScaleX();
+        float gap = 6*density;
+        int[] navPos = new int[2], rootPos = new int[2];
+        nav.getLocationOnScreen(navPos); nav.getRootView().getLocationOnScreen(rootPos);
+        float left = rootPos[0]+(nav.getRootView().getWidth()-navWidth-(gap+size)*presence)/2f;
+        float navDx = left-navPos[0];
+        if (Math.abs(navDx)>1) nav.setTranslationX(nav.getTranslationX()+navDx);
+        if (fab == null || !fab.isShown() || fab.getWidth()==0) return;
+        float factor = size/fab.getWidth();
+        desiredFabScale.put(fab,factor);
+        if (fab instanceof android.widget.ImageView) {
+            android.widget.ImageView image = (android.widget.ImageView)fab;
+            int padding = Math.round(10*density);
+            if (image.getPaddingLeft()!=padding || image.getPaddingTop()!=padding || image.getPaddingRight()!=padding || image.getPaddingBottom()!=padding) image.setPadding(padding,padding,padding,padding);
+            if (image.getScaleType()!=android.widget.ImageView.ScaleType.FIT_CENTER) image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        }
+        fab.setPivotX(fab.getWidth()/2f); fab.setPivotY(fab.getHeight()/2f);
+        if (Math.abs(fab.getScaleX()-factor)>0.001f) { fab.setScaleX(factor); fab.setScaleY(factor); }
+        int[] fabPos = new int[2]; fab.getLocationOnScreen(fabPos);
+        float targetX = left+navWidth+gap+size/2f;
+        float targetY = navPos[1] + nav.getHeight()*nav.getScaleY()/2f;
+        float dx = targetX - (fabPos[0]+size/2f);
+        float dy = targetY - (fabPos[1]+size/2f);
+        if (Math.abs(dx)>1) fab.setTranslationX(fab.getTranslationX()+dx);
+        if (Math.abs(dy)>1) fab.setTranslationY(fab.getTranslationY()+dy);
+    }
+    static void pinFab(View fab) {
+        if (!desiredFabScale.containsKey(fab)) return;
+        View root = fab.getRootView();
+        View nav = root.findViewById(root.getResources().getIdentifier("bottom_nav","id",root.getContext().getPackageName()));
+        if (nav == null) return;
+        Runnable pending = scrollIdle.remove(nav);
+        if (pending != null) nav.removeCallbacks(pending);
+        android.animation.ValueAnimator anim = scrollAnimations.remove(nav);
+        if (anim != null) anim.cancel();
+    }
+    static void resume(View root) {
+        View nav = root.findViewById(root.getResources().getIdentifier("bottom_nav","id",root.getContext().getPackageName()));
+        if (nav != null && Boolean.TRUE.equals(compact.get(nav))) nav.postDelayed(() -> animateCompact(nav,false),250);
+    }
+    static Float fabScale(View view) { return desiredFabScale.get(view); }
+    static boolean navTouch(Activity activity,android.view.MotionEvent event) {
+        View root = activity.getWindow().getDecorView();
+        View nav = root.findViewById(root.getResources().getIdentifier("bottom_nav","id",activity.getPackageName()));
+        View[] items = navTargets.get(nav);
+        if (items == null || !nav.isShown()) return false;
+        int action = event.getActionMasked();
+        if (action == android.view.MotionEvent.ACTION_DOWN) {
+            pressedTab.remove(activity);
+            if (!hit(nav,event)) return false;
+            int nearest = -1; float distance = Float.MAX_VALUE;
+            for(int i=0;i<items.length;i++) {
+                int[] xy = new int[2]; items[i].getLocationOnScreen(xy);
+                float d = Math.abs(event.getRawX()-(xy[0]+items[i].getWidth()*nav.getScaleX()/2f));
+                if(d<distance){ distance=d; nearest=i; }
+            }
+            pressedTab.put(activity,nearest); return true;
+        }
+        Integer chosen = pressedTab.get(activity);
+        if(chosen==null) return false;
+        if(action==android.view.MotionEvent.ACTION_UP || action==android.view.MotionEvent.ACTION_CANCEL) {
+            pressedTab.remove(activity);
+            if(action==android.view.MotionEvent.ACTION_UP && hit(nav,event)) {
+                Object pager = XposedHelpers.getObjectField(activity,"A0G");
+                if(pager!=null) XposedHelpers.callMethod(pager,"A0L",chosen,true);
+            }
+        }
+        return true;
+    }
+    private static boolean hit(View view,android.view.MotionEvent event) {
+        int[] xy = new int[2]; view.getLocationOnScreen(xy);
+        return event.getRawX()>=xy[0] && event.getRawX()<xy[0]+view.getWidth()*view.getScaleX() && event.getRawY()>=xy[1] && event.getRawY()<xy[1]+view.getHeight()*view.getScaleY();
+    }
+    private static void iconOnly(Activity a, View item) {
+        try { XposedHelpers.callMethod(item,"setLabelVisibilityMode",2); } catch (Throwable ignored) { }
+        int labelId = a.getResources().getIdentifier("navigation_bar_item_labels_group", "id", a.getPackageName());
+        View labels = item.findViewById(labelId);
+        if (labels != null) labels.setVisibility(View.GONE);
+        int iconId = a.getResources().getIdentifier("navigation_bar_item_icon_container", "id", a.getPackageName());
+        View icon = item.findViewById(iconId);
+        View glyph = item.findViewById(a.getResources().getIdentifier("navigation_bar_item_icon_view","id",a.getPackageName()));
+        if (glyph != null) { glyph.setScaleX(1.12f); glyph.setScaleY(1.12f); }
+        if (icon != null) {
+            Runnable center = () -> {
+                if (item.getHeight() > 0 && icon.getHeight() > 0 && item.getParent() instanceof View) {
+                    View menu = (View)item.getParent();
+                    if (menu.getParent() instanceof View) {
+                        View nav = (View)menu.getParent();
+                        float offset = (nav.getHeight()-icon.getHeight())/2f-menu.getTop()-item.getTop()-icon.getTop();
+                        icon.setTranslationY(offset);
+                    }
+                }
+            };
+            item.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> center.run());
+            icon.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> center.run());
+            item.post(center);
+        }
+    }
+    private static void spread(ViewGroup nav, ViewGroup menu, View[] items) {
+        float extra = Math.max(0, nav.getWidth() - menu.getWidth())/2f;
+        for (int i=0;i<items.length;i++) items[i].setTranslationX(extra * (i-1.5f)*0.18f);
+    }
+    private static boolean hasLabel(View view, String label) {
+        if (view instanceof TextView && label.contentEquals(((TextView)view).getText())) return true;
+        if (view instanceof ViewGroup) for (int i=0;i<((ViewGroup)view).getChildCount();i++) if (hasLabel(((ViewGroup)view).getChildAt(i),label)) return true;
+        return false;
+    }
+    private static void hideFilters(View view) {
+        if (view.getId() != View.NO_ID) try {
+            if ("conversations_swipe_to_reveal_container".equals(view.getResources().getResourceEntryName(view.getId()))) {
+                ViewGroup.LayoutParams lp = view.getLayoutParams();
+                if (lp != null && lp.height != 0) {lp.height=0;view.setLayoutParams(lp);}
+            }
+        } catch (RuntimeException ignored) { }
+        if (view instanceof ViewGroup) for (int i=0;i<((ViewGroup)view).getChildCount();i++) hideFilters(((ViewGroup)view).getChildAt(i));
+    }
+    private static void rename(View v) {
+        if (v instanceof TextView && ((TextView)v).getText().toString().startsWith("Communit")) ((TextView)v).setText("Groups");
+        if (v instanceof ViewGroup) for (int i=0;i<((ViewGroup)v).getChildCount();i++) rename(((ViewGroup)v).getChildAt(i));
+    }
+    private static void setSectionTitle(View view, String title) {
+        if (!(view instanceof ViewGroup)) return;
+        ViewGroup root = (ViewGroup)view;
+        int logoId = view.getResources().getIdentifier("toolbar_logo", "id", view.getContext().getPackageName());
+        View logo = root.findViewById(logoId);
+        if (logo instanceof android.widget.ImageView && logo.getParent() instanceof ViewGroup) {
+            ViewGroup parent = (ViewGroup)logo.getParent();
+            TextView label = sectionTitles.get(logo);
+            if ("Groups".equals(title)) {
+                if (label == null) {
+                    label = new TextView(view.getContext()); label.setTextSize(22); label.setTextColor(Color.WHITE);
+                    label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); label.setGravity(Gravity.CENTER_VERTICAL);
+                    ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                    parent.addView(label, lp); sectionTitles.put(logo, label);
+                }
+                if (!title.contentEquals(label.getText())) label.setText(title); if (label.getVisibility() != View.VISIBLE) label.setVisibility(View.VISIBLE); if (logo.getVisibility() != View.GONE) logo.setVisibility(View.GONE);
+            } else {
+                if (label != null && label.getVisibility() == View.VISIBLE) logo.setVisibility(View.VISIBLE);
+                if (label != null) label.setVisibility(View.GONE);
+            }
+        }
+
+    }
+    private static void updateGroupBadge(Activity a, View root, View groups) {
+        TextView badge = groupBadges.get(groups);
+        if (badge == null) {
+            View icon = groups.findViewById(a.getResources().getIdentifier("navigation_bar_item_icon_container", "id", a.getPackageName()));
+            if (!(icon instanceof FrameLayout)) return;
+            badge = new TextView(a); badge.setGravity(Gravity.CENTER); badge.setTextColor(Color.BLACK); badge.setTextSize(11); badge.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            badge.setMinWidth(dp(a,18)); badge.setMinHeight(dp(a,18)); badge.setPadding(dp(a,4),0,dp(a,4),0);
+            GradientDrawable shape = new GradientDrawable(); shape.setShape(GradientDrawable.OVAL); shape.setColor(0xff25d366); badge.setBackground(shape); badge.setElevation(dp(a,3));
+            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(a,18), Gravity.TOP | Gravity.END);
+            ((FrameLayout)icon).addView(badge, bp); badge.setVisibility(View.GONE); groupBadges.put(groups, badge);
+        }
+        {
+            int id = a.getResources().getIdentifier("conversations_row_message_count", "id", a.getPackageName());
+            final int[] unreadRows = {0};
+            countUnreadRows(root, id, unreadRows);
+            if (unreadRows[0] == 0) badge.setVisibility(View.GONE);
+            else { String count = unreadRows[0] > 99 ? "99+" : String.valueOf(unreadRows[0]); if (!count.contentEquals(badge.getText())) badge.setText(count); if (badge.getVisibility() != View.VISIBLE) badge.setVisibility(View.VISIBLE); }
+        }
+    }
+    private static void countUnreadRows(View view, int id, int[] count) {
+        if (view.getId() == id && view.getVisibility() == View.VISIBLE) {
+            CharSequence d = view.getContentDescription();
+            if (d != null && d.length() > 0) count[0]++;
+        }
+        if (view instanceof ViewGroup) for (int i=0;i<((ViewGroup)view).getChildCount();i++) countUnreadRows(((ViewGroup)view).getChildAt(i), id, count);
+    }
+}
