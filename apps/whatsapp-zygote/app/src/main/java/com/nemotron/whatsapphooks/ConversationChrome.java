@@ -214,7 +214,7 @@ final class ConversationChrome {
                 start = Math.min(start,location[0]-origin[0]);
                 end = Math.max(end,location[0]-origin[0]+photo.getWidth());
             }
-            float gap=dp(toolbar,6), outer=dp(toolbar,2);
+            float gap=dp(toolbar,6), outer=dp(toolbar,1);
             if (actions != null) {
                 actions.getLocationOnScreen(location);
                 float left=location[0]-origin[0], right=left+actions.getWidth();
