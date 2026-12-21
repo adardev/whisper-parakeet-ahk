@@ -154,23 +154,42 @@ final class ConversationChrome {
             boolean changed=params.topMargin!=topMargin;
             if (changed) params.topMargin=topMargin;
             int anchorId=params.getRule(RelativeLayout.ABOVE);
-            boolean aboveFooter=footer!=null && anchorId==footer.getId();
             boolean aboveComposer=container!=null && anchorId==container.getId();
             // A read-only footer has no composer, but its entire height is available
             // for scrolling behind the notice. Keep equivalent bottom list padding
             // so the final message can still be read above the pill.
-            if (normal && aboveFooter && readOnlyContainer!=null && readOnlyContainer.isShown()) {
+            boolean readOnly=normal && footer!=null && footer.isShown() && readOnlyContainer!=null && readOnlyContainer.isShown() && content.getParent()==layout;
+            int[] nativeRules=(int[])XposedHelpers.getAdditionalInstanceField(content,"nemotron.conversation.list.native.rules");
+            if (readOnly) {
+                if (nativeRules==null) {
+                    nativeRules=new int[]{anchorId,params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM),params.height};
+                    XposedHelpers.setAdditionalInstanceField(content,"nemotron.conversation.list.native.rules",nativeRules);
+                }
+                if (anchorId!=0 || params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM)==0 || params.height!=ViewGroup.LayoutParams.MATCH_PARENT) {
+                    params.removeRule(RelativeLayout.ABOVE);
+                    params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+                    params.height=ViewGroup.LayoutParams.MATCH_PARENT;
+                    changed=true;
+                }
                 bottom=footer.getHeight();
                 footer.setElevation(dp(footer,17));
-            } else if (entry!=null && aboveComposer) {
-                bottom = entry.isShown() ? Math.min(entry.getHeight(),dp(entry,60)) : 0;
+            } else {
+                if (nativeRules!=null) {
+                    params.addRule(RelativeLayout.ABOVE,nativeRules[0]);
+                    params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM,nativeRules[1]);
+                    params.height=nativeRules[2];
+                    XposedHelpers.removeAdditionalInstanceField(content,"nemotron.conversation.list.native.rules");
+                    aboveComposer=container!=null && nativeRules[0]==container.getId();
+                    changed=true;
+                }
+                if (entry!=null && aboveComposer) bottom=entry.isShown() ? Math.min(entry.getHeight(),dp(entry,60)) : 0;
             }
             Integer originalBottom=(Integer)XposedHelpers.getAdditionalInstanceField(content,"nemotron.conversation.list.base.bottom.margin");
             if (originalBottom==null) {
                 originalBottom=params.bottomMargin;
                 XposedHelpers.setAdditionalInstanceField(content,"nemotron.conversation.list.base.bottom.margin",originalBottom);
             }
-            int bottomMargin=originalBottom-bottom;
+            int bottomMargin=readOnly ? 0 : originalBottom-bottom;
             if (params.bottomMargin!=bottomMargin) { params.bottomMargin=bottomMargin; changed=true; }
             if (changed) content.setLayoutParams(params);
             if (top>0 || bottom>0) unclipAncestors(content,conversation);
