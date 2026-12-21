@@ -46,6 +46,16 @@ final class ConversationChrome {
             if (toolbar.getBackground() != chrome) toolbar.setBackground(chrome);
             clear(contact);
             clear(header);
+            View nameHolder=find(contact,"conversation_contact_name_holder");
+            if (nameHolder==null) nameHolder=contact;
+            Integer originalPadding=(Integer)XposedHelpers.getAdditionalInstanceField(nameHolder,"nemotron.name.start.padding");
+            if (originalPadding==null) {
+                originalPadding=nameHolder.getPaddingStart();
+                XposedHelpers.setAdditionalInstanceField(nameHolder,"nemotron.name.start.padding",originalPadding);
+            }
+            int namePadding=Math.max(0,originalPadding-dp(nameHolder,3));
+            if (nameHolder.getPaddingStart()!=namePadding)
+                nameHolder.setPaddingRelative(namePadding,nameHolder.getPaddingTop(),nameHolder.getPaddingEnd(),nameHolder.getPaddingBottom());
             View back = find(toolbar,"whatsapp_toolbar_home");
             if (back != null && back.getVisibility() != View.GONE) back.setVisibility(View.GONE);
             chrome.hideNavigationIcon();
