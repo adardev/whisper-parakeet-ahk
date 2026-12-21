@@ -271,6 +271,15 @@ final class ConversationChrome {
             if (restriction.getPaddingLeft()!=horizontal || restriction.getPaddingRight()!=horizontal ||
                     restriction.getPaddingTop()!=vertical || restriction.getPaddingBottom()!=vertical)
                 restriction.setPadding(horizontal,vertical,horizontal,vertical);
+            View footer=find(root,"footer");
+            if (footer!=null && footer.isShown() && restriction.getHeight()>0 && footer.getHeight()>0) {
+                int[] footerPosition=new int[2],noticePosition=new int[2];
+                footer.getLocationOnScreen(footerPosition);
+                restriction.getLocationOnScreen(noticePosition);
+                int gap=footerPosition[1]+footer.getHeight()-noticePosition[1]-restriction.getHeight();
+                float translation=restriction.getTranslationY()+gap-dp(restriction,5);
+                if (Math.abs(restriction.getTranslationY()-translation)>0.5f) restriction.setTranslationY(translation);
+            }
         }
     }
 
