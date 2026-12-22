@@ -16,6 +16,7 @@ import de.robv.android.xposed.XposedHelpers;
 final class FloatingBar {
     private static final WeakHashMap<View, Boolean> configured = new WeakHashMap<>();
     private static final WeakHashMap<View,Runnable> scrollIdle = new WeakHashMap<>();
+    private static final WeakHashMap<View,Long> lastScroll = new WeakHashMap<>();
     private static final WeakHashMap<View,Integer> selectedTabs = new WeakHashMap<>();
     private static final WeakHashMap<View,Boolean> hidden = new WeakHashMap<>();
     private static final WeakHashMap<View,Boolean> keyboardHidden = new WeakHashMap<>();
@@ -25,6 +26,7 @@ final class FloatingBar {
     private static final WeakHashMap<View,android.animation.ValueAnimator> alignAnimations = new WeakHashMap<>();
     private static final WeakHashMap<View,android.animation.ValueAnimator> entranceAnimations = new WeakHashMap<>();
     private static final WeakHashMap<View,Boolean> entranceMasked = new WeakHashMap<>();
+
     private static final WeakHashMap<View,Float> fabPresence = new WeakHashMap<>();
     private static final WeakHashMap<View,Boolean> fabTargets = new WeakHashMap<>();
     private static final WeakHashMap<View,Float> desiredFabScale = new WeakHashMap<>();
@@ -54,7 +56,7 @@ final class FloatingBar {
             else if (hasLabel(item,"Calls")) calls = item;
         }
         if (chats == null || groups == null || updates == null || you == null) return;
-        if (calls != null) calls.setVisibility(View.GONE);
+        if (calls != null && calls.getVisibility()!=View.GONE) calls.setVisibility(View.GONE);
         hideNativeBadge(chats);
         rename(groups);
         installGroupIcon(a,groups);
@@ -66,7 +68,7 @@ final class FloatingBar {
         updateChatBadge(a, root, chats);
         updateGroupBadge(a, root, groups);
         alignUpdatesBadge(a,updates);
-        hideFilters(root);
+
         int dividerId = a.getResources().getIdentifier("bottom_nav_divider", "id", a.getPackageName());
         View divider = root.findViewById(dividerId);
         if (divider != null && divider.getVisibility() != View.GONE) divider.setVisibility(View.GONE);
@@ -172,6 +174,10 @@ final class FloatingBar {
             }
         });
     }
+    static boolean isConfigured(View root) {
+        int id=root.getResources().getIdentifier("bottom_nav","id",root.getContext().getPackageName());
+        return id!=0 && configured.containsKey(root.findViewById(id));
+    }
     static boolean entranceMasked(View view) { return Boolean.TRUE.equals(entranceMasked.get(view)); }
     private static void startEntrance(View nav,View fab,View root) {
         updateKeyboard(nav,fab,root);
@@ -213,25 +219,34 @@ final class FloatingBar {
             int updates=recycler.getResources().getIdentifier("updates_list","id",recycler.getContext().getPackageName());
             if (recycler.getId()!=updates) return;
         } else if (recycler.getId() != android.R.id.list) return;
-        // WhatsApp can reattach its native filter-chip strip while the
-        // conversation RecyclerView scrolls. Remove it in the same scroll
-        // callback so it cannot flash over the custom Chats/Groups layout.
-        hideFilters(root);
-        cancelIdle(nav);
         boolean next = dy > 0;
         if (you) {
             if (next != Boolean.TRUE.equals(hidden.get(nav))) animateHidden(nav,next);
         } else if (next != Boolean.TRUE.equals(compact.get(nav))) animateCompact(nav,next);
-        if (next) {
-            Runnable idle = () -> {
-                scrollIdle.remove(nav);
-                if (you) animateHidden(nav,false); else animateCompact(nav,false);
-            };
-            scrollIdle.put(nav,idle);
-            nav.postDelayed(idle,1100);
+        if (!next) {
+            cancelIdle(nav);
+            return;
         }
+        lastScroll.put(nav,android.os.SystemClock.uptimeMillis());
+        if (scrollIdle.containsKey(nav)) return;
+        Runnable idle = new Runnable() {
+            @Override public void run() {
+                Long last=lastScroll.get(nav);
+                long remaining=last==null?0L:1100L-(android.os.SystemClock.uptimeMillis()-last);
+                if (remaining>0) {
+                    nav.postDelayed(this,remaining);
+                    return;
+                }
+                scrollIdle.remove(nav);
+                lastScroll.remove(nav);
+                if (you) animateHidden(nav,false); else animateCompact(nav,false);
+            }
+        };
+        scrollIdle.put(nav,idle);
+        nav.postDelayed(idle,1100L);
     }
     private static void cancelIdle(View nav) {
+        lastScroll.remove(nav);
         Runnable pending = scrollIdle.remove(nav);
         if (pending != null) nav.removeCallbacks(pending);
     }
@@ -303,6 +318,14 @@ final class FloatingBar {
     private static void alignCluster(View nav,View fab,boolean showFab) {
         boolean show = showFab && fab != null && fab.isShown();
         float target = show ? 1f : 0f;
+        if (!show) {
+            android.animation.ValueAnimator prior=alignAnimations.remove(nav);
+            if (prior!=null) prior.cancel();
+            fabTargets.put(nav,false);
+            fabPresence.put(nav,0f);
+            layoutCluster(nav,fab,0f);
+            return;
+        }
         if (!fabTargets.containsKey(nav)) {
             fabTargets.put(nav,show); fabPresence.put(nav,target); layoutCluster(nav,fab,target); return;
         }
@@ -361,8 +384,7 @@ final class FloatingBar {
         View root = fab.getRootView();
         View nav = root.findViewById(root.getResources().getIdentifier("bottom_nav","id",root.getContext().getPackageName()));
         if (nav == null) return;
-        Runnable pending = scrollIdle.remove(nav);
-        if (pending != null) nav.removeCallbacks(pending);
+        cancelIdle(nav);
         android.animation.ValueAnimator anim = scrollAnimations.remove(nav);
         if (anim != null) anim.cancel();
     }
@@ -493,54 +515,6 @@ final class FloatingBar {
         if (view instanceof ViewGroup) for (int i=0;i<((ViewGroup)view).getChildCount();i++) if (hasLabel(((ViewGroup)view).getChildAt(i),label)) return true;
         return false;
     }
-    private static void hideFilters(View view) {
-        inspectAndHideFilters(view);
-    }
-    private static final class FilterSummary {
-        int categories;
-        int top = Integer.MAX_VALUE;
-        int bottom = Integer.MIN_VALUE;
-        void add(FilterSummary other) {
-            categories |= other.categories;
-            top = Math.min(top,other.top);
-            bottom = Math.max(bottom,other.bottom);
-        }
-    }
-    private static FilterSummary inspectAndHideFilters(View view) {
-        FilterSummary found = new FilterSummary();
-        if (view instanceof TextView && view.getVisibility() == View.VISIBLE) {
-            String text = ((TextView)view).getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
-            int category = 0;
-            if ("all".equals(text) || "all chats".equals(text) || "todo".equals(text) || "todos".equals(text)) category = 1;
-            else if ("group".equals(text) || "groups".equals(text) || "grupo".equals(text) || "grupos".equals(text)) category = 2;
-            else if ("favorite".equals(text) || "favorites".equals(text) || "favorito".equals(text) || "favoritos".equals(text) || "favoritas".equals(text)) category = 4;
-            if (category != 0) {
-                int[] location = new int[2];
-                view.getLocationOnScreen(location);
-                int centerY = location[1] + view.getHeight()/2;
-                found.categories = category;
-                found.top = centerY;
-                found.bottom = centerY;
-            }
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup)view;
-            for (int i=0;i<group.getChildCount();i++) found.add(inspectAndHideFilters(group.getChildAt(i)));
-        }
-        boolean swipeReveal = false;
-        if (view.getId() != View.NO_ID) try {
-            swipeReveal = "conversations_swipe_to_reveal_container".equals(view.getResources().getResourceEntryName(view.getId()));
-        } catch (RuntimeException ignored) { }
-        boolean filterStrip = view instanceof ViewGroup && found.categories == 7
-            && found.bottom-found.top <= Math.round(view.getResources().getDisplayMetrics().density*36f);
-        if (filterStrip || swipeReveal) {
-            if (view.getVisibility() != View.GONE) view.setVisibility(View.GONE);
-            ViewGroup.LayoutParams lp = view.getLayoutParams();
-            if (lp != null && lp.height != 0) { lp.height=0; view.setLayoutParams(lp); }
-            return new FilterSummary();
-        }
-        return found;
-    }
     private static void rename(View v) {
         if (v instanceof TextView && ((TextView)v).getText().toString().startsWith("Communit")) ((TextView)v).setText("Groups");
         if (v instanceof ViewGroup) for (int i=0;i<((ViewGroup)v).getChildCount();i++) rename(((ViewGroup)v).getChildAt(i));
@@ -634,35 +608,53 @@ final class FloatingBar {
         }
         return null;
     }
+    private static final java.util.Map<Class<?>, java.util.List<java.lang.reflect.Method>> badgeMethods = new java.util.HashMap<>();
+    private static final java.util.Map<Class<?>, java.util.List<java.lang.reflect.Field>> badgeFields = new java.util.HashMap<>();
     private static void hideNativeBadge(View item) {
         boolean changed=false;
-        for (Class<?> type=item.getClass();type!=null;type=type.getSuperclass()) {
-            for (java.lang.reflect.Method method:type.getDeclaredMethods()) {
-                if (!method.getName().equals("getBadge") || method.getParameterCount()!=0) continue;
-                try {
-                    method.setAccessible(true);
-                    Object badge=method.invoke(item);
-                    if (badge!=null) {
-                        try { XposedHelpers.callMethod(badge,"setVisible",false,false); }
-                        catch (Throwable ignored) { try { XposedHelpers.callMethod(badge,"setVisible",false); } catch (Throwable ignoredAgain) { } }
-                        try { XposedHelpers.callMethod(item,"removeBadge"); } catch (Throwable ignored) { }
-                        changed=true;
+        Class<?> itemClass=item.getClass();
+        java.util.List<java.lang.reflect.Method> methods=badgeMethods.get(itemClass);
+        java.util.List<java.lang.reflect.Field> fields=badgeFields.get(itemClass);
+        if (methods==null || fields==null) {
+            methods=new java.util.ArrayList<>();
+            fields=new java.util.ArrayList<>();
+            for (Class<?> type=itemClass;type!=null;type=type.getSuperclass()) {
+                for (java.lang.reflect.Method method:type.getDeclaredMethods()) {
+                    if (method.getName().equals("getBadge") && method.getParameterCount()==0) {
+                        try { method.setAccessible(true); methods.add(method); } catch (RuntimeException ignored) { }
                     }
-                } catch (Throwable ignored) { }
+                }
+                for (java.lang.reflect.Field field:type.getDeclaredFields()) {
+                    if (field.getName().toLowerCase(java.util.Locale.ROOT).contains("badge")) {
+                        try { field.setAccessible(true); fields.add(field); } catch (RuntimeException ignored) { }
+                    }
+                }
             }
-            for (java.lang.reflect.Field field:type.getDeclaredFields()) {
-                if (!field.getName().toLowerCase().contains("badge")) continue;
-                try {
-                    field.setAccessible(true);
-                    Object badge=field.get(item);
-                    if (badge==null) continue;
-                    try { XposedHelpers.callMethod(badge,"setVisible",false,false); }
-                    catch (Throwable ignored) { try { XposedHelpers.callMethod(badge,"setVisible",false); } catch (Throwable ignoredAgain) { } }
-                    try { field.set(item,null); } catch (Throwable ignored) { }
-                    changed=true;
-                } catch (Throwable ignored) { }
-            }
+            badgeMethods.put(itemClass,methods);
+            badgeFields.put(itemClass,fields);
+        }
+        for (java.lang.reflect.Method method:methods) {
+            try {
+                Object badge=method.invoke(item);
+                if (badge==null) continue;
+                hideBadgeDrawable(badge);
+                try { XposedHelpers.callMethod(item,"removeBadge"); } catch (Throwable ignored) { }
+                changed=true;
+            } catch (Throwable ignored) { }
+        }
+        for (java.lang.reflect.Field field:fields) {
+            try {
+                Object badge=field.get(item);
+                if (badge==null) continue;
+                hideBadgeDrawable(badge);
+                try { field.set(item,null); } catch (Throwable ignored) { }
+                changed=true;
+            } catch (Throwable ignored) { }
         }
         if (changed) item.invalidate();
+    }
+    private static void hideBadgeDrawable(Object badge) {
+        try { XposedHelpers.callMethod(badge,"setVisible",false,false); }
+        catch (Throwable ignored) { try { XposedHelpers.callMethod(badge,"setVisible",false); } catch (Throwable ignoredAgain) { } }
     }
 }

@@ -20,13 +20,35 @@ import de.robv.android.xposed.XposedHelpers;
 final class ConversationChrome {
     private static final WeakHashMap<View, int[]> listInsets = new WeakHashMap<>();
     private static final WeakHashMap<View, Runnable> pendingChromeRestore = new WeakHashMap<>();
+    private static final WeakHashMap<View, Float> fixedTranslationX = new WeakHashMap<>();
+    private static final WeakHashMap<View, Boolean> fixedAlpha = new WeakHashMap<>();
+    static boolean isConversation(Activity activity) {
+        return "com.whatsapp.Conversation".equals(activity.getClass().getName());
+    }
+
     static void bind(Activity activity) {
         View root = activity.getWindow().getDecorView();
-        if (find(root,"conversation_root_layout") == null) return;
-        apply(root);
-        if (de.robv.android.xposed.XposedHelpers.getAdditionalInstanceField(root,"nemotron.conversation.chrome") != null) return;
-        de.robv.android.xposed.XposedHelpers.setAdditionalInstanceField(root,"nemotron.conversation.chrome",true);
+        if (XposedHelpers.getAdditionalInstanceField(root,"nemotron.conversation.chrome") != null) return;
+        XposedHelpers.setAdditionalInstanceField(root,"nemotron.conversation.chrome",true);
         root.getViewTreeObserver().addOnGlobalLayoutListener(() -> apply(root));
+        // The Activity can create the toolbar after super.onCreate. Let its
+        // first layout finish, then settle the modified geometry before draw.
+        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            int passes;
+            @Override public boolean onPreDraw() {
+                View toolbar=find(root,"toolbar");
+                View contact=find(root,"conversation_contact");
+                if (toolbar==null || contact==null || toolbar.getWidth()==0) return true;
+                apply(root);
+                if (passes++<3 && (root.isLayoutRequested() || toolbar.isLayoutRequested() || contact.getWidth()==0)) {
+                    root.postInvalidateOnAnimation();
+                    return false;
+                }
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                return true;
+            }
+        });
+        apply(root);
     }
 
     private static void apply(View root) {
@@ -40,14 +62,21 @@ final class ConversationChrome {
         // temporary isShown()==false while the native contact view is being
         // rebound used to remove and recreate only the left capsule, while the
         // action capsule stayed visible.
-        boolean normal = contact != null && contact.getVisibility() != View.GONE && toolbar.getWidth() > 0;
+        // Build the left chrome as soon as the conversation toolbar exists,
+        // even while WhatsApp keeps the contact subtree GONE during entry.
         Chrome chrome = (Chrome)XposedHelpers.getAdditionalInstanceField(toolbar,"nemotron.chrome");
+        boolean normal = contact != null && toolbar.getWidth() > 0 && (contact.getVisibility()!=View.GONE || chrome==null);
         if (normal) {
             Runnable pending=pendingChromeRestore.remove(toolbar);
             if (pending!=null) toolbar.removeCallbacks(pending);
             if (chrome == null) {
                 chrome = new Chrome((ViewGroup)toolbar,contact);
                 XposedHelpers.setAdditionalInstanceField(toolbar,"nemotron.chrome",chrome);
+            }
+            if (chrome.contact!=contact) {
+                unpinContactTree(chrome.contact);
+                unpinAlphaTree(chrome.contact);
+                chrome.contact=contact;
             }
             if (toolbar.getBackground() != chrome) toolbar.setBackground(chrome);
             clear(contact);
@@ -72,25 +101,36 @@ final class ConversationChrome {
             int inset = dp(toolbar,5);
             if (toolbar.getPaddingStart()!=inset || toolbar.getPaddingEnd()!=inset)
                 toolbar.setPaddingRelative(inset,toolbar.getPaddingTop(),inset,toolbar.getPaddingBottom());
-            if (chrome.alignedWidth!=toolbar.getWidth() && alignPills((ViewGroup)toolbar,contact))
-                chrome.alignedWidth=toolbar.getWidth();
-            alignContactText((ViewGroup)toolbar,contact);
-            constrainContactText((ViewGroup)toolbar,contact);
+            alignPills((ViewGroup)toolbar,contact);
+            if (contact.getVisibility()!=View.GONE && contact.getWidth()>0) {
+                alignContactText((ViewGroup)toolbar,contact);
+                constrainContactText((ViewGroup)toolbar,contact);
+                pinContactTree(contact);
+                pinAlphaTree(contact);
+                View photo=find(toolbar,"conversation_contact_photo");
+                pinContactTree(photo);
+                pinAlphaTree(photo);
+            }
             chrome.invalidateSelf();
         } else if (chrome != null) {
             if (!pendingChromeRestore.containsKey(toolbar)) {
                 Chrome restoreChrome=chrome;
                 Runnable restore=() -> {
                     pendingChromeRestore.remove(toolbar);
-                    if (!root.isAttachedToWindow() || contact.getVisibility()!=View.GONE && toolbar.getWidth()>0) return;
+                    if (!root.isAttachedToWindow() || contact!=null && contact.getVisibility()!=View.GONE && toolbar.getWidth()>0) return;
                     if (toolbar.getBackground()==restoreChrome) {
                         toolbar.setBackground(restoreChrome.original);
                         toolbar.setPaddingRelative(restoreChrome.startPadding,toolbar.getPaddingTop(),restoreChrome.endPadding,toolbar.getPaddingBottom());
                         restoreChrome.restoreNavigationIcon();
                         restoreChrome.restoreDivider();
                     }
+                    View photo=find(toolbar,"conversation_contact_photo");
+                    unpinContactTree(contact);
+                    unpinAlphaTree(contact);
+                    unpinContactTree(photo);
+                    unpinAlphaTree(photo);
                     resetPillPosition(contact);
-                    resetPillPosition(find(toolbar,"conversation_contact_photo"));
+                    resetPillPosition(photo);
                     resetPillPosition(findActionMenu((ViewGroup)toolbar));
                 };
                 pendingChromeRestore.put(toolbar,restore);
@@ -155,7 +195,7 @@ final class ConversationChrome {
                 XposedHelpers.setAdditionalInstanceField(background,"nemotron.conversation.background.translationY",originalY);
             }
             if (originalHeight!=null) {
-                int height=top==0?originalHeight:(originalHeight==ViewGroup.LayoutParams.MATCH_PARENT && coordinator!=null?coordinator.getHeight()+top:background.getHeight()+top);
+                int height=top==0?originalHeight:(originalHeight==ViewGroup.LayoutParams.MATCH_PARENT && coordinator!=null?coordinator.getHeight()+top:originalHeight>=0?originalHeight+top:background.getHeight());
                 if (background.getLayoutParams().height!=height) {
                     ViewGroup.LayoutParams params=background.getLayoutParams(); params.height=height; background.setLayoutParams(params);
                 }
@@ -360,7 +400,7 @@ final class ConversationChrome {
     private static void resetPillPosition(View view) {
         if (view==null) return;
         Object value=XposedHelpers.getAdditionalInstanceField(view,"nemotron.pill.base.translation");
-        if (value instanceof Float) view.setTranslationX((Float)value);
+        if (value instanceof Float) translateX(view,(Float)value);
     }
     private static float localX(View ancestor,View child) {
         float x=0f;
@@ -373,7 +413,46 @@ final class ConversationChrome {
         return x;
     }
     private static void translateX(View view,float value) {
+        if (fixedTranslationX.containsKey(view)) fixedTranslationX.put(view,value);
         if (Math.abs(view.getTranslationX()-value)>0.5f) view.setTranslationX(value);
+    }
+    static Float fixedTranslationX(View view) { return fixedTranslationX.get(view); }
+    static boolean fixedAlpha(View view) { return fixedAlpha.containsKey(view); }
+    private static void pinContactTree(View view) {
+        if (view==null) return;
+        if (!fixedTranslationX.containsKey(view)) {
+            view.animate().cancel(); view.clearAnimation();
+            fixedTranslationX.put(view,view.getTranslationX());
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group=(ViewGroup)view;
+            for (int i=0;i<group.getChildCount();i++) pinContactTree(group.getChildAt(i));
+        }
+    }
+    private static void pinAlphaTree(View view) {
+        if (view==null) return;
+        if (!fixedAlpha.containsKey(view)) fixedAlpha.put(view,Boolean.TRUE);
+        if (view.getVisibility()!=View.GONE && view.getAlpha()!=1f) view.setAlpha(1f);
+        if (view instanceof ViewGroup) {
+            ViewGroup group=(ViewGroup)view;
+            for (int i=0;i<group.getChildCount();i++) pinAlphaTree(group.getChildAt(i));
+        }
+    }
+    private static void unpinContactTree(View view) {
+        if (view==null) return;
+        fixedTranslationX.remove(view);
+        if (view instanceof ViewGroup) {
+            ViewGroup group=(ViewGroup)view;
+            for (int i=0;i<group.getChildCount();i++) unpinContactTree(group.getChildAt(i));
+        }
+    }
+    private static void unpinAlphaTree(View view) {
+        if (view==null) return;
+        fixedAlpha.remove(view);
+        if (view instanceof ViewGroup) {
+            ViewGroup group=(ViewGroup)view;
+            for (int i=0;i<group.getChildCount();i++) unpinAlphaTree(group.getChildAt(i));
+        }
     }
     private static void alignContactText(ViewGroup toolbar,View contact) {
         View photo=find(toolbar,"conversation_contact_photo");
@@ -384,7 +463,7 @@ final class ConversationChrome {
             View text=find(contact,name);
             if (text==null || !text.isShown()) continue;
             Object saved=XposedHelpers.getAdditionalInstanceField(text,"nemotron.name.base.translation");
-            float base=saved instanceof Float?(Float)saved:text.getTranslationX();
+            float base=saved instanceof Float?(Float)saved:0f;
             if (!(saved instanceof Float)) XposedHelpers.setAdditionalInstanceField(text,"nemotron.name.base.translation",base);
             float nativeX=localX(toolbar,text)-text.getTranslationX()+base;
             translateX(text,base+photoRight+gap-nativeX);
@@ -395,7 +474,9 @@ final class ConversationChrome {
         View actions=findActionMenu(toolbar);
         if (actions==null || actions.getWidth()==0) return false;
         View photo=find(toolbar,"conversation_contact_photo");
-        float contactBase=baseTranslation(contact),photoBase=photo==null?0f:baseTranslation(photo),actionsBase=baseTranslation(actions);
+        baseTranslation(contact);
+        if (photo!=null) baseTranslation(photo);
+        float contactBase=0f,photoBase=0f,actionsBase=baseTranslation(actions);
         float start=localX(toolbar,contact)-contact.getTranslationX()+contactBase;
         if (photo!=null && photo.isShown()) {
             start=Math.min(start,localX(toolbar,photo)-photo.getTranslationX()+photoBase);
@@ -443,14 +524,14 @@ final class ConversationChrome {
 
     private static final class Chrome extends Drawable {
         final ViewGroup toolbar;
-        final View contact;
+        View contact;
         final Drawable original;
         final int startPadding, endPadding;
         Drawable navigationIcon;
         Object originalDividerVisibility;
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final RectF bounds = new RectF();
-        int alignedWidth;
+
         Chrome(ViewGroup toolbar,View contact) {
             this.toolbar=toolbar; this.contact=contact; original=toolbar.getBackground();
             startPadding=toolbar.getPaddingStart(); endPadding=toolbar.getPaddingEnd();
@@ -502,24 +583,18 @@ final class ConversationChrome {
                 View child=toolbar.getChildAt(i);
                 if (child.isShown() && child.getClass().getName().contains("ActionMenuView") && child.getWidth()>0) { actions=child; break; }
             }
-            float start=localX(toolbar,contact), end=start+contact.getWidth();
-            View photo = find(toolbar,"conversation_contact_photo");
-            if (photo != null && photo.getVisibility()==View.VISIBLE) {
-                float photoX=localX(toolbar,photo);
-                start = Math.min(start,photoX);
-                end = Math.max(end,photoX+photo.getWidth());
-            }
+            float start=dp(toolbar,1), end=localX(toolbar,contact)+contact.getWidth();
+            View photo=find(toolbar,"conversation_contact_photo");
+            if (photo!=null && photo.getVisibility()==View.VISIBLE) end=Math.max(end,localX(toolbar,photo)+photo.getWidth());
             float gap=dp(toolbar,3), outer=dp(toolbar,1);
             if (actions != null) {
                 float left=localX(toolbar,actions), right=left+actions.getWidth();
-                if (left>=start) end=Math.min(end,left-gap); else start=Math.max(start,right+gap);
+                end=Math.min(end,left-gap);
                 pill(canvas,Math.max(left-dp(toolbar,3),outer),Math.min(right+dp(toolbar,3),toolbar.getWidth()-outer));
             }
             float leftTarget=Math.max(start-dp(toolbar,5),outer);
             float rightTarget=Math.min(end,toolbar.getWidth()-outer);
-            // Use the stable native contact container instead of text width.
-            // The name/status arrive asynchronously and would otherwise make
-            // the left capsule visibly resize during chat entry.
+            // The measured contact container keeps short names compact.
             pill(canvas,leftTarget,rightTarget);
         }
         private void pill(Canvas canvas,float left,float right) {

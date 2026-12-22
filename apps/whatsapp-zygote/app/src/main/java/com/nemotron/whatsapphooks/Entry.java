@@ -47,6 +47,7 @@ public final class Entry implements IXposedHookLoadPackage {
         installFeature("deleted messages",() -> RetainedItems.installMessages(loader));
         installFeature("deleted statuses",() -> RetainedItems.installStatuses(loader));
         installFeature("view-once copies",() -> ViewOnceCopies.install(loader));
+        installFeature("conversation filter chrome",() -> NativeFilterChrome.install(context));
         installFeature("visual hooks",Entry::installVisualHooks);
     }
     private static void installFeature(String name,Runnable action) {
@@ -58,40 +59,42 @@ public final class Entry implements IXposedHookLoadPackage {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View view = (View) param.thisObject;
                 try {
-                    if (hooksEnabled && unwantedAiControl(view)) param.args[0] = View.GONE;
+                    if (hooksEnabled && (unwantedAiControl(view) || NativeFilterChrome.blocked(view))) param.args[0] = View.GONE;
                 } catch (RuntimeException ignored) { }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) suppressAiControl((View)p.thisObject);
+                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) suppressAiControl((View)p.thisObject);
+                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setContentDescription",CharSequence.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) suppressAiControl((View)p.thisObject);
+                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setAlpha",float.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 View view=(View)p.thisObject;
                 if (hooksEnabled && (FloatingBar.entranceMasked(view) || HomeChrome.listEntranceMasked(view))) p.args[0]=0f;
+                if (hooksEnabled && ConversationChrome.fixedAlpha(view)) p.args[0]=1f;
             }
         });
         XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"alpha",float.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
                 if (hooksEnabled && (FloatingBar.entranceMasked(view) || HomeChrome.listEntranceMasked(view))) p.args[0]=0f;
+                if (hooksEnabled && ConversationChrome.fixedAlpha(view)) p.args[0]=1f;
             }
         });
         XposedHelpers.findAndHookMethod(ViewGroup.class,"drawChild",android.graphics.Canvas.class,View.class,long.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (hooksEnabled && unwantedAiControl((View)p.args[1])) p.setResult(false);
+                if (hooksEnabled && (unwantedAiControl((View)p.args[1]) || NativeFilterChrome.blocked((View)p.args[1]))) p.setResult(false);
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageMatrix",android.graphics.Matrix.class,new XC_MethodHook() {
@@ -129,6 +132,10 @@ public final class Entry implements IXposedHookLoadPackage {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     Float position=FloatingBar.fabTranslation((View)p.thisObject,axis);
                     if (hooksEnabled && position!=null) p.args[0]=position;
+                    if (hooksEnabled && "X".equals(axis)) {
+                        Float fixed=ConversationChrome.fixedTranslationX((View)p.thisObject);
+                        if (fixed!=null) p.args[0]=fixed;
+                    }
                 }
             });
             XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"translation"+axis,float.class,new XC_MethodHook() {
@@ -136,12 +143,16 @@ public final class Entry implements IXposedHookLoadPackage {
                     View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
                     Float position=FloatingBar.fabTranslation(view,axis);
                     if (hooksEnabled && position!=null) p.args[0]=position;
+                    if (hooksEnabled && "X".equals(axis)) {
+                        Float fixed=ConversationChrome.fixedTranslationX(view);
+                        if (fixed!=null) p.args[0]=fixed;
+                    }
                 }
             });
             XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"translation"+axis+"By",float.class,new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
-                if (hooksEnabled && FloatingBar.fabTranslation(view,axis)!=null) p.args[0]=0f;
+                if (hooksEnabled && (FloatingBar.fabTranslation(view,axis)!=null || "X".equals(axis) && ConversationChrome.fixedTranslationX(view)!=null)) p.args[0]=0f;
                 }
             });
         }
@@ -162,23 +173,35 @@ public final class Entry implements IXposedHookLoadPackage {
                 if (!"com.whatsapp".equals(activity.getPackageName())) return;
                 if (!hooksEnabled) return;
                 applyAmoled(activity);
-                ConversationChrome.bind(activity);
+                if (ConversationChrome.isConversation(activity)) ConversationChrome.bind(activity);
                 if (!NativePages.enabled || !"com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName())) return;
                 View root = activity.getWindow().getDecorView();
                 if (XposedHelpers.getAdditionalInstanceField(root,"nemotron.layout.listener") == null) {
                 XposedHelpers.setAdditionalInstanceField(root,"nemotron.layout.listener",true);
-                root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-                    applyAmoled(activity);
-                    FeatureSettings.bindEntry(activity,root);
-                    for (String name : new String[]{"fab_third", "extended_mini_fab"}) {
-                        int id = activity.getResources().getIdentifier(name, "id", "com.whatsapp");
-                        View button = root.findViewById(id);
-                        if (button != null && button.getVisibility() != View.GONE) button.setVisibility(View.GONE);
-                    }
-                    FloatingBar.install(activity, root);
-                });
+                    root.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                        boolean pending;
+                        final Runnable refresh = () -> {
+                            pending=false;
+                            if (activity.isFinishing() || !root.isAttachedToWindow()) return;
+                            applyAmoled(activity);
+                            FeatureSettings.bindEntry(activity,root);
+                            FloatingBar.install(activity,root);
+                        };
+                        @Override public void onGlobalLayout() {
+                            if (pending) return;
+                            pending=true;
+                            if (FloatingBar.isConfigured(root)) root.postDelayed(refresh,48L);
+                            else refresh.run();
+                        }
+                    });
                 }
                 root.post(() -> { FloatingBar.install(activity, root); FloatingBar.resume(root); });
+            }
+        });
+        XposedHelpers.findAndHookMethod(Activity.class,"onCreate",android.os.Bundle.class,new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                Activity activity=(Activity)p.thisObject;
+                if (hooksEnabled && ConversationChrome.isConversation(activity)) ConversationChrome.bind(activity);
             }
         });
     }
@@ -241,22 +264,26 @@ public final class Entry implements IXposedHookLoadPackage {
             // Profile previews and transient activities have deliberately
             // translucent windows. Only recolor the ordinary home surfaces.
             if (!"com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName())) return;
-            activity.getWindow().getDecorView().setBackgroundColor(Color.BLACK);
+            setBlackCanvas(activity.getWindow().getDecorView());
             int rootId = activity.getResources().getIdentifier("root_view", "id", "com.whatsapp");
             View root = activity.findViewById(rootId);
-            if (root != null) root.setBackgroundColor(Color.BLACK);
+            if (root != null) setBlackCanvas(root);
             int dividerId = activity.getResources().getIdentifier("bottom_nav_divider", "id", "com.whatsapp");
             View divider = activity.findViewById(dividerId);
-            if (divider != null) divider.setVisibility(View.GONE);
+            if (divider != null && divider.getVisibility()!=View.GONE) divider.setVisibility(View.GONE);
             forceDarkCanvases(activity.getWindow().getDecorView());
         } catch (Throwable t) { de.robv.android.xposed.XposedBridge.log(t); }
     }
     private static boolean isDarkCanvas(int color) {
         return Color.alpha(color) == 255 && Color.red(color) <= 16 && Color.green(color) <= 24 && Color.blue(color) <= 32;
     }
+    private static void setBlackCanvas(View view) {
+        Drawable bg=view.getBackground();
+        if (!(bg instanceof ColorDrawable) || ((ColorDrawable)bg).getColor()!=Color.BLACK) view.setBackgroundColor(Color.BLACK);
+    }
     private static void forceDarkCanvases(View view) {
         Drawable bg = view.getBackground();
-        if (bg instanceof ColorDrawable && isDarkCanvas(((ColorDrawable)bg).getColor())) view.setBackgroundColor(Color.BLACK);
+        if (bg instanceof ColorDrawable && ((ColorDrawable)bg).getColor()!=Color.BLACK && isDarkCanvas(((ColorDrawable)bg).getColor())) view.setBackgroundColor(Color.BLACK);
         if (view instanceof ViewGroup) for (int i=0;i<((ViewGroup)view).getChildCount();i++) forceDarkCanvases(((ViewGroup)view).getChildAt(i));
     }
 }
