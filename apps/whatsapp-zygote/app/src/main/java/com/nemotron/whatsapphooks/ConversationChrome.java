@@ -21,10 +21,6 @@ import de.robv.android.xposed.XposedHelpers;
 /** Keep the real conversation controls and draw their chrome around the native layout. */
 final class ConversationChrome {
     private static final WeakHashMap<View, int[]> listInsets = new WeakHashMap<>();
-    private static final WeakHashMap<View,Boolean> entranceMasks = new WeakHashMap<>();
-
-    static boolean entranceMasked(View view) { return Boolean.TRUE.equals(entranceMasks.get(view)); }
-
     static void bind(Activity activity) {
         View root = activity.getWindow().getDecorView();
         if (find(root,"conversation_root_layout") == null) return;
@@ -440,66 +436,18 @@ final class ConversationChrome {
         float animatedLeft=Float.NaN,animatedRight=Float.NaN,targetLeft=Float.NaN,targetRight=Float.NaN;
         ValueAnimator pillAnimator;
         ValueAnimator entranceAnimator;
-        boolean entrancePending;
         Chrome(ViewGroup toolbar,View contact) {
             this.toolbar=toolbar; this.contact=contact; original=toolbar.getBackground();
             startPadding=toolbar.getPaddingStart(); endPadding=toolbar.getPaddingEnd();
             paint.setColor(0xfa191b1d);
-            prepareEntrance();
-        }
-        private void prepareEntrance() {
-            entrancePending=true;
-            entranceMasks.put(toolbar,true);
-            toolbar.setAlpha(0f);
-            long started=android.os.SystemClock.uptimeMillis();
-            toolbar.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-                long stableSince;
-                int lastGeometry;
-                @Override public boolean onPreDraw() {
-                    if (!entrancePending) {
-                        toolbar.getViewTreeObserver().removeOnPreDrawListener(this);
-                        return true;
-                    }
-                    View photo=find(toolbar,"conversation_contact_photo");
-                    View name=find(contact,"conversation_contact_name");
-                    View actions=findActionMenu(toolbar);
-                    boolean ready=toolbar.getWidth()>0 && toolbar.getHeight()>0 && contact.getWidth()>0 &&
-                            name!=null && name.getWidth()>0 && actions!=null && actions.isShown() && actions.getWidth()>0 &&
-                            (photo==null || (photo.isShown() && photo.getWidth()>0 && photo.getAlpha()>=0.95f));
-                    long now=android.os.SystemClock.uptimeMillis();
-                    int geometry=ready?java.util.Arrays.hashCode(new int[]{toolbar.getWidth(),toolbar.getHeight(),contact.getWidth(),
-                            Math.round(localX(toolbar,contact)),name.getWidth(),actions.getWidth(),Math.round(localX(toolbar,actions)),
-                            photo==null?0:photo.getWidth(),photo==null?0:Math.round(localX(toolbar,photo))}):0;
-                    if (!ready || geometry!=lastGeometry) { stableSince=now; lastGeometry=geometry; }
-                    if ((!ready || now-started<160 || now-stableSince<48) && now-started<450) {
-                        toolbar.postInvalidateOnAnimation();
-                        return true;
-                    }
-                    toolbar.getViewTreeObserver().removeOnPreDrawListener(this);
-                    entrancePending=false;
-                    entranceMasks.remove(toolbar);
-                    entranceAnimator=ValueAnimator.ofFloat(0f,1f);
-                    entranceAnimator.setDuration(220L);
-                    entranceAnimator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-                    entranceAnimator.addUpdateListener(animation -> toolbar.setAlpha((Float)animation.getAnimatedValue()));
-                    entranceAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
-                        @Override public void onAnimationEnd(android.animation.Animator animation) {
-                            entranceAnimator=null;
-                            toolbar.setAlpha(1f);
-                        }
-                    });
-                    entranceAnimator.start();
-                    return true;
-                }
-            });
+            // The native toolbar is created at the correct location before its first draw.
+            // Do not hide it while waiting for layout stability: that makes the pills pop in.
+            toolbar.setAlpha(1f);
         }
         void cancelEntrance() {
-            if (entrancePending || entranceAnimator!=null) {
-                entrancePending=false;
-                entranceMasks.remove(toolbar);
-                if (entranceAnimator!=null) entranceAnimator.cancel();
-                toolbar.setAlpha(1f);
-            }
+            if (entranceAnimator!=null) entranceAnimator.cancel();
+            entranceAnimator=null;
+            toolbar.setAlpha(1f);
         }
         void hideNavigationIcon() {
             try {
@@ -571,7 +519,7 @@ final class ConversationChrome {
             pill(canvas,animated[0],animated[1]);
         }
         private float[] animateContactPill(float left,float right) {
-            if (entrancePending || entranceAnimator!=null || Float.isNaN(animatedLeft) || Float.isNaN(animatedRight)) {
+            if (entranceAnimator!=null || Float.isNaN(animatedLeft) || Float.isNaN(animatedRight)) {
                 if (pillAnimator!=null && pillAnimator.isRunning()) pillAnimator.cancel();
                 animatedLeft=targetLeft=left; animatedRight=targetRight=right;
                 return new float[]{left,right};

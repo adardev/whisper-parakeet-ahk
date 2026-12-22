@@ -70,3 +70,9 @@ On the target Samsung A54, the native pager reported the new order and created t
 ## Version compatibility
 
 The app uses obfuscated interfaces and resource IDs from the supported build. If WhatsApp updates, re-check the hooks against that version before enabling the module. Do not install a repackaged WhatsApp APK. No root or device-specific credentials are needed to build the module source.
+
+### Version 0.4: conversation entrance and scroll recheck (2026-12-21)
+
+`ConversationChrome` no longer sets the conversation toolbar alpha to zero or waits for a geometry-stability timer before revealing it. The first on-device frame after opening Mañi already showed the title/action pill geometry; the avatar image itself finished loading shortly afterward. A 12-second 540x1170 screen recording confirmed the capsules stay in place after the entry transition. The recording contains private conversation content and stays local under `artifacts/enter_mani.mp4`; do not add it to Git.
+
+On-device finger-down scrolls were repeated in Chats and Groups after first scrolling down each list. Both returned to the list start without exposing the native filter chips in the captured frames. No filter-related source change was made because this reproduction did not show the reported artifact. If it appears again, capture the exact frame and determine whether it is a transient native toolbar/filter view or rows from the adjacent pager page before changing the list layout.
