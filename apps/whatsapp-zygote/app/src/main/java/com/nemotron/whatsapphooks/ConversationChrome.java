@@ -435,7 +435,6 @@ final class ConversationChrome {
         final RectF bounds = new RectF();
         float animatedLeft=Float.NaN,animatedRight=Float.NaN,targetLeft=Float.NaN,targetRight=Float.NaN;
         ValueAnimator pillAnimator;
-        ValueAnimator entranceAnimator;
         Chrome(ViewGroup toolbar,View contact) {
             this.toolbar=toolbar; this.contact=contact; original=toolbar.getBackground();
             startPadding=toolbar.getPaddingStart(); endPadding=toolbar.getPaddingEnd();
@@ -445,8 +444,6 @@ final class ConversationChrome {
             toolbar.setAlpha(1f);
         }
         void cancelEntrance() {
-            if (entranceAnimator!=null) entranceAnimator.cancel();
-            entranceAnimator=null;
             toolbar.setAlpha(1f);
         }
         void hideNavigationIcon() {
@@ -519,7 +516,7 @@ final class ConversationChrome {
             pill(canvas,animated[0],animated[1]);
         }
         private float[] animateContactPill(float left,float right) {
-            if (entranceAnimator!=null || Float.isNaN(animatedLeft) || Float.isNaN(animatedRight)) {
+            if (Float.isNaN(animatedLeft) || Float.isNaN(animatedRight)) {
                 if (pillAnimator!=null && pillAnimator.isRunning()) pillAnimator.cancel();
                 animatedLeft=targetLeft=left; animatedRight=targetRight=right;
                 return new float[]{left,right};
