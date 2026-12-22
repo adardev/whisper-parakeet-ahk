@@ -156,3 +156,8 @@ Outgoing bubbles use #1DAB59, a slightly darker version of the prior #21C063. Th
 ### Version 0.35: consistent Home section titles (2026-12-22)
 
 Groups and Updates use a bold sans-serif heading to match the weight of the native WhatsApp logo in the floating Home header. Installed and visually checked both section headings on the target Galaxy A54.
+
+
+### Version 0.36: administrator revocation field (2026-12-22)
+
+In the inspected WhatsApp 2.26.49.97 classes, FEI shadows the revoke base class field A01 with a UserJid. The message retention hook now resolves the target ID explicitly from the base class X.1zt, so it can attempt the ordinary retention path for administrator revocations. The module compiled; the phone was disconnected and this build was not installed or tested against a real administrator deletion. It cannot reconstruct content already removed from local storage.

@@ -28,6 +28,15 @@ final class RetainedItems {
         Class<?> store = XposedHelpers.findClass("X.1B1",loader);
         Class<?> message = XposedHelpers.findClass("X.17N",loader);
         Class<?> revoke = XposedHelpers.findClass("X.1zt",loader);
+        // FEI (admin revoke) shadows A01 with a UserJid. Resolve the original
+        // message ID from the declaring base class, not from the subclass.
+        final java.lang.reflect.Field revokedMessageId;
+        try {
+            revokedMessageId=revoke.getDeclaredField("A01");
+            revokedMessageId.setAccessible(true);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Revoked message ID field unavailable",e);
+        }
         Class<?> keyClass = XposedHelpers.findClass("X.1yK",loader);
         Class<?> resultClass = XposedHelpers.findClass("X.Fzy",loader);
         Class<?> noAckClass = XposedHelpers.findClass("X.OMf",loader);
@@ -64,7 +73,7 @@ final class RetainedItems {
                         Object chat = XposedHelpers.getObjectField(receivedKey,"A00");
                         String remote = raw(chat);
                         if (!isConversation(remote)) return;
-                        Object targetId = XposedHelpers.getObjectField(notification,"A01");
+                        Object targetId = revokedMessageId.get(notification);
                         if (!(targetId instanceof String) || ((String)targetId).isEmpty()) return;
                         Object key = XposedHelpers.newInstance(keyClass,chat,targetId,false);
                         Object provider = XposedHelpers.getObjectField(p.args[0],"A02");
