@@ -9,7 +9,7 @@ En la sesión consultada el 21 de diciembre:
 - KernelSU y Zygisk estaban activos. El hook de `nemotron-session-patches` había arrancado y el registro indicaba One UI Home delegado al módulo de Recents, controles restantes activos y SystemUI activo.
 - One UI Home, HoneyBoard, Dialer y Settings mostraban en su namespace de Zygote los hashes de sus candidatos montados. Android Auto y Waze también mostraban el candidato activo.
 - El modo oscuro estaba fijado: `ui_night_mode=2`, `mNightMode=2 (yes)` y `mNightModeLocked=true`.
-- WhatsApp 2.26.49.97 y Nemotron WhatsApp Hooks 0.4 (versionCode 4) estaban instalados. Los registros de LSPosed mostraban la inicialización del módulo y la navegación nativa modificada.
+- WhatsApp 2.26.49.97 y Nemotron WhatsApp Hooks 0.21 (versionCode 21) estaban instalados. Los registros de LSPosed mostraban la inicialización del módulo y la navegación nativa modificada.
 - Maps 26.50.01.1037654286 seguía ejecutándose. Sus cierres repetidos de las 21:01–21:02 correspondían al choque de esquema SQLite de GServices v4/v3; la base activa quedó en formato SQLite 3 y no hubo otro crash de Maps después de esa recuperación en el registro consultado. Se conservó una copia anterior de la base.
 - El volumen `/data` tenía aproximadamente 0.9 GB disponibles. La mayor parte de lo ocupado estaba en `/data/media/0/Drive`; este contenido personal no se borró ni se añadió a Git.
 
@@ -33,7 +33,7 @@ El estado de conexión Android Auto y un reinicio en frío no forman parte de es
 
 ## Persistencia, restauración y límites de versión
 
-`nemotron-session-patches` espera a que Package Manager y Zygote estén listos y ejecuta los controladores al terminar el arranque. Los APK del sistema no se reemplazan en disco: el bind mount vive en la sesión/namespace de Zygote, y el hook vuelve a crearlo después de un reinicio de Zygote cuando KernelSU sigue disponible. `nemotron-recents-persistence` mantiene por separado el ajuste principal de Recents. Los controladores comparan el APK stock y el candidato antes de montar y fallan cerrados si el candidato no corresponde.
+`nemotron-session-patches` espera a que Package Manager y Zygote estén listos y ejecuta los controladores al terminar el arranque. Los APK del sistema no se reemplazan en disco: el bind mount vive en la sesión/namespace de Zygote, y el hook vuelve a crearlo después de un reinicio de Zygote cuando KernelSU sigue disponible. `nemotron-recents-persistence` mantiene por separado el ajuste principal de Recents y desde la versión 1.1 vuelve a verificar el mount cada 30 segundos y lo restaura si Zygote cambia o el bind mount desaparece. `nemotron-session-patches` 1.12.0 añade el mismo tipo de vigilancia para la política inmersiva: mientras su marcador esté activo, vuelve a aplicar `policy_control` si otra parte del sistema lo borra. Los controladores comparan el APK stock y el candidato antes de montar y fallan cerrados si el candidato no corresponde.
 
 Android Auto y Waze tienen builders estructurales que producen manifiestos para la base APK usada. One UI Home, SystemUI y Settings también conservan scripts fuente de reconstrucción con comprobaciones de estructura. Para componentes Samsung sin constructor estructural completo (incluidos HoneyBoard y Dialer), los candidatos registrados corresponden a sus bases conocidas. Por ello, el repositorio no promete compatibilidad automática con cualquier versión futura: tras una actualización se debe obtener la nueva base, reconstruir donde haya builder, revisar las guards smali y volver a generar candidato y manifiesto. El control rechazará el candidato anterior en lugar de aplicarlo a ciegas.
 
@@ -41,7 +41,7 @@ El desmontaje/restauración está en los controladores `disable` y en la rama de
 
 ## WhatsApp y datos privados
 
-El código fuente y el APK de **Nemotron WhatsApp Hooks 0.4** están versionados bajo `apps/whatsapp-zygote/`. El módulo se limita a `com.whatsapp`; WhatsApp stock permanece instalado. El proyecto no contiene mensajes, cuentas, sesiones ni identificadores reales. Los screenshots, videos, dumps de UI y el APK completo modificado de WhatsApp permanecen fuera de Git.
+El código fuente, APK y diseñador interactivo de colores de **Nemotron WhatsApp Hooks 0.21** están versionados bajo `apps/whatsapp-zygote/`; abre `palette-lab.html` para ajustar roles y exportar una propuesta JSON. El módulo se limita a `com.whatsapp`; WhatsApp stock permanece instalado. El proyecto no contiene mensajes, cuentas, sesiones ni identificadores reales. Los screenshots, videos, dumps de UI y el APK completo modificado de WhatsApp permanecen fuera de Git.
 
 ## Repositorios y ramas
 

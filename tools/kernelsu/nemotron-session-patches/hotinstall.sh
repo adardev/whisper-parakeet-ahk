@@ -29,6 +29,7 @@ sh "$MODDIR/settings-app-filter-control.sh" enable
 sh "$MODDIR/dns-enforcer.sh"
 sh "$MODDIR/immersive-status-policy.sh" migrate
 sh "$MODDIR/immersive-status-policy.sh" apply
+nohup sh "$MODDIR/immersive-status-watchdog.sh" >/dev/null 2>&1 </dev/null &
 if [ -f "$MODDIR/core-package.sh" ]; then
   sh "$MODDIR/core-package.sh"
 fi

@@ -79,6 +79,8 @@ public final class Entry implements IXposedHookLoadPackage {
                 } catch (RuntimeException ignored) { }
             }
         });
+        installInsetsHook(View.class);
+        installInsetsHook(ViewGroup.class);
         XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
                 if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
@@ -86,7 +88,12 @@ public final class Entry implements IXposedHookLoadPackage {
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
+            }
+        });
+        XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageDrawable",android.graphics.drawable.Drawable.class,new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                if (hooksEnabled) FloatingBar.tintHomeTitle((View)p.thisObject);
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setContentDescription",CharSequence.class,new XC_MethodHook() {
@@ -188,6 +195,7 @@ public final class Entry implements IXposedHookLoadPackage {
                 Activity activity = (Activity) param.thisObject;
                 if (!"com.whatsapp".equals(activity.getPackageName())) return;
                 if (!hooksEnabled) return;
+                EdgeToEdge.apply(activity);
                 applyAmoled(activity);
                 if (ConversationChrome.isConversation(activity)) ConversationChrome.bind(activity);
                 if (!NativePages.enabled || !"com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName())) return;
@@ -215,9 +223,27 @@ public final class Entry implements IXposedHookLoadPackage {
             }
         });
         XposedHelpers.findAndHookMethod(Activity.class,"onCreate",android.os.Bundle.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                Activity activity=(Activity)p.thisObject;
+                if (hooksEnabled && "com.whatsapp".equals(activity.getPackageName())) EdgeToEdge.apply(activity);
+            }
             @Override protected void afterHookedMethod(MethodHookParam p) {
                 Activity activity=(Activity)p.thisObject;
-                if (hooksEnabled && ConversationChrome.isConversation(activity)) ConversationChrome.bind(activity);
+                if (hooksEnabled && "com.whatsapp".equals(activity.getPackageName())) {
+                    EdgeToEdge.apply(activity);
+                    if (ConversationChrome.isConversation(activity)) ConversationChrome.bind(activity);
+                }
+            }
+        });
+    }
+
+    private static void installInsetsHook(Class<?> type) {
+        XposedHelpers.findAndHookMethod(type,"dispatchApplyWindowInsets",android.view.WindowInsets.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                if (!hooksEnabled) return;
+                View view=(View)p.thisObject;
+                if (!"com.whatsapp".equals(view.getContext().getPackageName())) return;
+                p.args[0]=EdgeToEdge.withoutStatusBarTop((android.view.WindowInsets)p.args[0]);
             }
         });
     }

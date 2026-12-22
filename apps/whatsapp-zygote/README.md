@@ -4,7 +4,7 @@ Módulo LSPosed para la instalación original de WhatsApp. La aplicación objeti
 
 ## Fuente en Git
 
-El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.17 (`versionCode 17`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
+El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.21 (`versionCode 21`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
 
 ## Funciones documentadas
 
@@ -12,8 +12,13 @@ El proyecto Android Gradle está completo en esta carpeta. Las clases de hook es
 - Aplica filtros reales de conversaciones para que Chats y Groups no mezclen chats privados y grupales, incluso cuando WhatsApp vuelve a asignar la consulta nativa.
 - Conserva búsqueda nativa de grupos y mantiene la interacción del pager.
 - Personaliza la barra flotante y los encabezados, FAB, transiciones de Home y controles de conversación sin sustituir las vistas nativas de envío, llamada ni navegación.
+- Mantiene el título de WhatsApp en verde y dibuja las actividades bajo barras transparentes y la zona de cámara, conservando la entrega nativa de insets al teclado.
 - Añade los controles locales de ads de Updates y elementos retenidos/eliminados documentados en `UpdatesAds.java` y `RetainedItems.java`.
 - Copia medios View Once que aún estén disponibles localmente cuando se cierra el visor. No recupera medios que WhatsApp ya eliminó del almacenamiento.
+
+## Diseñador de paleta
+
+Abre [`palette-lab.html`](palette-lab.html) en un navegador para editar colores por rol con selector, HEX o sliders RGB, ver una vista previa de Chats/conversación y exportar `whatsapp-palette-proposal.json`. Los valores iniciales son referencias del tema oscuro y del AMOLED personalizado del teléfono. Los nombres de color del APK instalado están ofuscados; el HTML lo indica y no presenta esa referencia como extracción exacta de cada recurso.
 
 ## Versión y alcance
 

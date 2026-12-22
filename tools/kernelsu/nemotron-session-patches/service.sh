@@ -8,6 +8,11 @@ PATH=/system/bin:/system/xbin:/vendor/bin
 export PATH
 log() { echo "$(date '+%F %T') waze_service $*" >> "$LOG"; }
 
+# Keep Nemotron's opt-in immersive status policy active if another component
+# clears Android's global setting. The watchdog stops enforcing it when the
+# user disables the setting through Nemotron.
+nohup sh "$MODDIR/immersive-status-watchdog.sh" >/dev/null 2>&1 </dev/null &
+
 (
   [ -f "$STORE/disabled" ] && { log disabled; exit 0; }
   last_zyg=''

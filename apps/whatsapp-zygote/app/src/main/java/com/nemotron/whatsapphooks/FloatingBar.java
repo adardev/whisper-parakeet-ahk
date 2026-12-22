@@ -522,6 +522,7 @@ final class FloatingBar {
             ViewGroup parent = (ViewGroup)logo.getParent();
             TextView label = sectionTitles.get(logo);
             if ("Groups".equals(title)) {
+                if (logo instanceof android.widget.ImageView) ((android.widget.ImageView)logo).clearColorFilter();
                 if (label == null) {
                     label = new TextView(view.getContext()); label.setTextSize(22); label.setTextColor(Color.WHITE);
                     label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); label.setGravity(Gravity.CENTER_VERTICAL);
@@ -530,10 +531,18 @@ final class FloatingBar {
                 }
                 if (!title.contentEquals(label.getText())) label.setText(title); if (label.getVisibility() != View.VISIBLE) label.setVisibility(View.VISIBLE); if (logo.getVisibility() != View.GONE) logo.setVisibility(View.GONE);
             } else {
+                tintHomeTitle(logo);
                 if (label != null && label.getVisibility() == View.VISIBLE) logo.setVisibility(View.VISIBLE);
                 if (label != null) label.setVisibility(View.GONE);
             }
         }
 
+    }
+    static void tintHomeTitle(View view) {
+        if (!(view instanceof android.widget.ImageView) || view.getId()==View.NO_ID) return;
+        if (!"com.whatsapp".equals(view.getContext().getPackageName())) return;
+        int logoId=view.getResources().getIdentifier("toolbar_logo","id",view.getContext().getPackageName());
+        if (logoId!=0 && view.getId()==logoId)
+            ((android.widget.ImageView)view).setColorFilter(Color.rgb(37,211,102),android.graphics.PorterDuff.Mode.SRC_IN);
     }
 }

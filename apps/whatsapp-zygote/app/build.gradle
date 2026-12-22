@@ -1,5 +1,5 @@
 plugins { id 'com.android.application' }
 android { namespace 'com.nemotron.whatsapphooks'; compileSdk 36; buildToolsVersion '36.0.0'
-    defaultConfig { applicationId 'com.nemotron.whatsapphooks'; minSdk 28; targetSdk 32; versionCode 17; versionName '0.17' }
+    defaultConfig { applicationId 'com.nemotron.whatsapphooks'; minSdk 28; targetSdk 32; versionCode 21; versionName '0.21' }
 }
 dependencies { compileOnly 'de.robv.android.xposed:api:82' }

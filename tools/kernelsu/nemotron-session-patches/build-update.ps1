@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory = $true)][string]$DialerCandidateApk,
     [string]$AndroidAutoCandidateApk = (Join-Path $PSScriptRoot '..\..\..\artifacts\android-auto-rail\android-auto-rail-candidate.apk'),
     [string]$AndroidAutoManifestPath,
-    [string]$OutputZip = (Join-Path $env:TEMP 'nemotron-session-patches-v1.11.5.zip'),
+    [string]$OutputZip = (Join-Path $env:TEMP 'nemotron-session-patches-v1.12.0.zip'),
     [string]$CoreApk,
     [Parameter(Mandatory = $true)][string]$WazeCandidateApk,
     [string]$SystemUiCandidateApk,
@@ -51,7 +51,7 @@ $pendingZip = "$stage.zip"
 $previousZip = "$stage.previous.zip"
 New-Item -ItemType Directory -Path $stage | Out-Null
 try {
-    foreach ($name in @('module.prop','boot-completed.sh','service.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','nemotron-root-actions.sh','install-update.sh','customize.sh','hotinstall.sh')) {
+    foreach ($name in @('module.prop','boot-completed.sh','service.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','immersive-status-watchdog.sh','nemotron-root-actions.sh','install-update.sh','customize.sh','hotinstall.sh')) {
         Copy-Item -LiteralPath (Join-Path $module $name) -Destination $stage
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\settings-app-filter\control.sh') -Destination (Join-Path $stage 'settings-app-filter-control.sh')
@@ -67,8 +67,8 @@ try {
         $managedProp = @(
             'id=nemotron-session-patches'
             'name=Nemotron'
-            'version=1.11.5'
-            'versionCode=28'
+            'version=1.12.0'
+            'versionCode=29'
             'author=Nemotron'
             'description=Nemotron Core, system automation and boot patches managed by KernelSU.'
         )

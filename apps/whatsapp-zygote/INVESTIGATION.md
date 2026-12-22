@@ -90,3 +90,19 @@ Version 0.15 was installed and checked on the Galaxy A54 on 2026-12-22. The hidd
 Version 0.16 replaces the custom Chats and Groups TextView badges and reflective native-badge removal. On WhatsApp 2.26.49.97 the native unread refresh X.GMm.handleMessage reads the eligible unread-conversation set from X.0lt.A0d() and publishes its size through X.1Bt.A09. NativeBadges partitions that same set by GroupJid, publishes private and group counts through A09, and uses WhatsApp's X.12r.A0A renderer with the original numeric badge state for Groups. The native Chats renderer, Updates dot, accessibility, and badge lifecycle are preserved; Chats and Groups use 2 dp horizontal and 9 dp vertical native offsets. A six-swipe recording on the A54 showed one private unread-conversation badge throughout Chats, Groups, Updates and You, including sampled frames during the transition. The observed group count was zero, so a nonzero live group unread count was not exercised during this recording. No inbox state was deliberately changed for the test.
 
 Version 0.17 keeps the Groups icon installed when WhatsApp rebinds the native navigation item during a swipe. The X.1Qm.setIcon hook applies only to the registered Groups view and avoids replacing the drawable on every layout. A 60 fps recording on the A54 showed the two-person icon remain in place through the tested transitions. The previous entry recording showed the conversation visible during the native transition, but no controlled timing comparison against stock WhatsApp was performed.
+
+### Version 0.18: green Home title and edge-to-edge windows (2026-12-22)
+
+`FloatingBar.setSectionTitle` tints WhatsApp's native Home logo/title with the brand green while Groups continues to use its white section title. `EdgeToEdge` is applied before and after each WhatsApp Activity's `onCreate` and again on `onResume`: transparent status/navigation bars, layout under system bars and short-edge cutout layout. It does not change the soft-input mode or consume WindowInsets, leaving keyboard and native inset handling to WhatsApp/Android. The module remains scoped to WhatsApp and does not replace its APK. Validate Home, Groups, Updates, a conversation and the keyboard on the target device; if a specific Activity overlaps a system inset, narrow the handling to that Activity rather than forcing root padding globally.
+
+### Version 0.19: first-frame title and fullscreen inset layout (2026-12-22)
+
+The title tint is also applied when WhatsApp assigns the toolbar drawable or ID, before its first frame. The decor keeps `LAYOUT_FULLSCREEN | LAYOUT_STABLE` if WhatsApp updates system-UI visibility after `onCreate`; edge-to-edge still does not consume the IME insets or change soft-input mode. On the first 0.18 screenshot, the title was green but a black top band remained. The 0.19 install is intended to remove that band; verify each Activity and keyboard before considering edge-to-edge complete.
+
+### Version 0.20: preserve Home header while extending window (2026-12-22)
+
+The 0.19 `LAYOUT_FULLSCREEN` system-UI override hid the Home title and search in a real screenshot, so it was removed. Version 0.20 also left an 80 px top inset in the live hierarchy and was replaced by 0.21.
+
+### Version 0.21: remove only the top inset from WhatsApp content (2026-12-22)
+
+The window remains edge-to-edge with transparent system bars and short-edge cutout layout. `Entry` changes the status-bar and cutout top insets to zero for WhatsApp Views while preserving the navigation-bar, gesture and IME inset types. The keyboard mode is unchanged. The toolbar logo is tinted as WhatsApp assigns its drawable or ID to prevent a white first-frame flash. On the A54, Home/title/search and Groups remained visible after install; opening the Home search showed Gboard and the list above it. The conversation composer was not directly exercised in this check, so its keyboard overlap remains to be confirmed during normal use.
