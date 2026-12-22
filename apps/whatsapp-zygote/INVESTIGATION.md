@@ -30,6 +30,10 @@ The conversation's banner container is transparent so wallpaper and messages ext
 
 The conversation `WDSToolbar` draws its own hairline in `onDraw`. Its native divider visibility is set to `GONE` while the floating contact and action capsules are active, and restored when the native toolbar is restored.
 
+Conversation entry keeps both floating toolbar capsules hidden until the initial photo, title and native actions have stable measured positions, then reveals the entire toolbar with a 220ms eased fade. Their coordinates are calculated relative to the toolbar, avoiding dependence on the window's native slide animation. The contact capsule still animates its width when the title or status changes after the entrance.
+
+On cold Home launch, each conversation fragment prepares its list while the native query, first-row anchor and scrolling viewport settle. The list then fades in over 260ms instead of showing provisional rows and repositioning them on screen. The existing lower navigation entrance is independent. Screen recordings of repeated chat entry and of cold Home launch were reviewed on-device to confirm the initial geometry settles before each reveal.
+
 `ViewOnceCopies.java` hooks the supported native View Once viewer close path, resolves its message key and copies locally available received image, video or audio media into `Downloads/Nemotron View Once`. Already-opened items cannot be recovered if WhatsApp has already removed their local media file.
 
 ### Updates and retained items

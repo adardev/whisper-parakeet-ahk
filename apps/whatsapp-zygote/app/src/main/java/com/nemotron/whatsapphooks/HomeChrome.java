@@ -1,5 +1,6 @@
 package com.nemotron.whatsapphooks;
 
+import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -16,6 +17,8 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.view.animation.AccelerateDecelerateInterpolator;
+import java.util.WeakHashMap;
 import de.robv.android.xposed.XposedHelpers;
 
 /** Floating chrome around the native Home toolbar and scrolling conversation pages. */
@@ -23,6 +26,61 @@ final class HomeChrome {
     private static final String STATE="nemotron.home.chrome";
     private static final String ROOT_STATE="nemotron.home.current.chrome";
     private static final String LIST_STATE="nemotron.home.list.insets";
+    private static final WeakHashMap<View,Boolean> listEntranceMasks=new WeakHashMap<>();
+
+    static boolean listEntranceMasked(View view) { return Boolean.TRUE.equals(listEntranceMasks.get(view)); }
+
+    static void prepareConversationList(View page) {
+        View list=page.findViewById(android.R.id.list);
+        if (!(list instanceof ViewGroup) || XposedHelpers.getAdditionalInstanceField(list,"nemotron.home.list.entrance")!=null) return;
+        XposedHelpers.setAdditionalInstanceField(list,"nemotron.home.list.entrance",true);
+        listEntranceMasks.put(list,true);
+        list.setAlpha(0f);
+        long started=android.os.SystemClock.uptimeMillis();
+        list.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            long stableSince;
+            int lastGeometry;
+            @Override public boolean onPreDraw() {
+                if (!listEntranceMasked(list)) {
+                    list.getViewTreeObserver().removeOnPreDrawListener(this);
+                    return true;
+                }
+                ViewGroup rows=(ViewGroup)list;
+                int count=rows.getChildCount();
+                View first=count==0?null:rows.getChildAt(0);
+                View last=count==0?null:rows.getChildAt(count-1);
+                int itemCount=count;
+                try {
+                    Object adapter=XposedHelpers.callMethod(list,"getAdapter");
+                    if (adapter!=null) itemCount=(Integer)XposedHelpers.callMethod(adapter,"getItemCount");
+                } catch (Throwable ignored) { }
+                int geometry=java.util.Arrays.hashCode(new int[]{list.getTop(),list.getHeight(),list.getPaddingTop(),count,itemCount,
+                        first==null?0:first.getTop(),last==null?0:last.getBottom()});
+                long now=android.os.SystemClock.uptimeMillis();
+                if (geometry!=lastGeometry) { lastGeometry=geometry; stableSince=now; }
+                boolean ready=list.getTop()==0 && list.getHeight()>0 && count>0 &&
+                        !Boolean.TRUE.equals(XposedHelpers.getAdditionalInstanceField(list,"nemotron.home.list.anchor.pending"));
+                if ((!ready || now-started<350 || now-stableSince<180) && now-started<1100) {
+                    list.getRootView().postInvalidateOnAnimation();
+                    return true;
+                }
+                list.getViewTreeObserver().removeOnPreDrawListener(this);
+                revealConversationList(list);
+                return true;
+            }
+        });
+        list.postDelayed(() -> revealConversationList(list),1250);
+    }
+
+    private static void revealConversationList(View list) {
+        if (!listEntranceMasked(list)) return;
+        listEntranceMasks.remove(list);
+        ValueAnimator animator=ValueAnimator.ofFloat(0f,1f);
+        animator.setDuration(260L);
+        animator.setInterpolator(new AccelerateDecelerateInterpolator());
+        animator.addUpdateListener(value -> list.setAlpha((Float)value.getAnimatedValue()));
+        animator.start();
+    }
 
     static void apply(View root,int page) {
         View pager=find(root,"pager");

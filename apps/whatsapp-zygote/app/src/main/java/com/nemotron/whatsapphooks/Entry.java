@@ -77,13 +77,14 @@ public final class Entry implements IXposedHookLoadPackage {
         });
         XposedHelpers.findAndHookMethod(View.class,"setAlpha",float.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (supportedBuild && FloatingBar.entranceMasked((View)p.thisObject)) p.args[0]=0f;
+                View view=(View)p.thisObject;
+                if (supportedBuild && (FloatingBar.entranceMasked(view) || ConversationChrome.entranceMasked(view) || HomeChrome.listEntranceMasked(view))) p.args[0]=0f;
             }
         });
         XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"alpha",float.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
-                if (supportedBuild && FloatingBar.entranceMasked(view)) p.args[0]=0f;
+                if (supportedBuild && (FloatingBar.entranceMasked(view) || ConversationChrome.entranceMasked(view) || HomeChrome.listEntranceMasked(view))) p.args[0]=0f;
             }
         });
         XposedHelpers.findAndHookMethod(ViewGroup.class,"drawChild",android.graphics.Canvas.class,View.class,long.class,new XC_MethodHook() {
