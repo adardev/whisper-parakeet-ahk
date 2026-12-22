@@ -136,3 +136,8 @@ The adapter callback did not run on every entry. Conversation Activities now ref
 ### Version 0.31: native outgoing bubble draw state (2026-12-22)
 
 On WhatsApp 2.26.49.97, main_layout has no bubble background. The conversation row X.MHg draws the bubble from its getOrCreateBubbleDrawState() result, field A05. The hook clones that native drawable and applies #25D366 only when the message key identifies an outgoing message; it restores the original drawable when a row is reused for an incoming message. A rebuilt module was installed on the Galaxy A54 and a conversation screenshot showed green outgoing bubbles with their native shape and dark incoming bubbles. WhatsApp theme selection was not changed or comprehensively tested; custom themes and future WhatsApp versions need verification. The earlier drawable-location claims in versions 0.24–0.27 above describe unsuccessful attempts, not the working drawing path.
+
+
+### Version 0.32: match the microphone button (2026-12-22)
+
+Outgoing bubbles use #21C063, sampled from the microphone button in the user's screenshot. The unread divider remains #25D366. The native bubble draw-state hook and all other palette roles are unchanged.

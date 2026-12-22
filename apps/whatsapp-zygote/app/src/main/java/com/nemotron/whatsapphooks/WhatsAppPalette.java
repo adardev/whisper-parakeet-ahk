@@ -20,7 +20,7 @@ import de.robv.android.xposed.XposedHelpers;
 /** Applies the reviewed palette to WhatsApp's native resource and drawing paths. */
 final class WhatsAppPalette {
     private static final int OLD_BLUE=0xff53bdeb, BLUE=0xff0091ff;
-    private static final int OLD_OUTGOING=0xff005c4b, OUTGOING=0xff25d366;
+    private static final int OLD_OUTGOING=0xff005c4b, OUTGOING=0xff21c063;
     private static final int OLD_UNREAD=0xff00a884, UNREAD=0xff25d366;
     private static volatile int quoteAccentId;
     private static volatile boolean loggedSentBubble;
