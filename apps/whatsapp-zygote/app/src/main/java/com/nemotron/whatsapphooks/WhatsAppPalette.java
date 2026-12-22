@@ -1,19 +1,21 @@
 package com.nemotron.whatsapphooks;
 
-import android.app.Activity;
+
 import android.content.res.ColorStateList;
 import android.content.Context;
 import android.content.res.Resources;
+
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
+
 import android.graphics.drawable.Drawable;
 import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.widget.TextView;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedHelpers;
-import java.util.WeakHashMap;
-import java.util.ArrayDeque;
+
+
 
 /** Applies the reviewed palette to WhatsApp's native resource and drawing paths. */
 final class WhatsAppPalette {
@@ -21,19 +23,46 @@ final class WhatsAppPalette {
     private static final int OLD_OUTGOING=0xff005c4b, OUTGOING=0xff25d366;
     private static final int OLD_UNREAD=0xff00a884, UNREAD=0xff25d366;
     private static volatile int quoteAccentId;
-    private static volatile int bubbleContainerId;
-    private static final WeakHashMap<View,Drawable.ConstantState> originalBubbleDrawables=new WeakHashMap<>();
     private static volatile boolean loggedSentBubble;
 
     static void install(Context context) {
+        guard("native outgoing bubble",() -> XposedHelpers.findAndHookMethod("X.MHg",context.getClassLoader(),"getOrCreateBubbleDrawState",new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                try {
+                    Object message=XposedHelpers.callMethod(p.thisObject,"getFMessage");
+                    if (message==null) return;
+                    Object key=XposedHelpers.getObjectField(message,"A0j");
+                    Object state=p.getResult();
+                    if (state==null) return;
+                    Drawable drawable=(Drawable)XposedHelpers.getObjectField(state,"A05");
+                    Object tinted=XposedHelpers.getAdditionalInstanceField(state,"nemotron.outgoing.tint");
+                    if (!XposedHelpers.getBooleanField(key,"A02")) {
+                        Object original=XposedHelpers.getAdditionalInstanceField(state,"nemotron.outgoing.original");
+                        if (drawable==tinted && original instanceof Drawable) XposedHelpers.setObjectField(state,"A05",original);
+                        XposedHelpers.removeAdditionalInstanceField(state,"nemotron.outgoing.tint");
+                        XposedHelpers.removeAdditionalInstanceField(state,"nemotron.outgoing.original");
+                        return;
+                    }
+                    if (drawable==null || drawable==tinted) return;
+                    Drawable.ConstantState original=drawable.getConstantState();
+                    if (original==null) return;
+                    XposedHelpers.setAdditionalInstanceField(state,"nemotron.outgoing.original",drawable);
+                    drawable=original.newDrawable(((View)p.thisObject).getResources()).mutate();
+                    drawable.setColorFilter(new android.graphics.PorterDuffColorFilter(OUTGOING,PorterDuff.Mode.SRC_IN));
+                    XposedHelpers.setObjectField(state,"A05",drawable);
+                    XposedHelpers.setAdditionalInstanceField(state,"nemotron.outgoing.tint",drawable);
+                    if (!loggedSentBubble) {
+                        loggedSentBubble=true;
+                        de.robv.android.xposed.XposedBridge.log("Nemotron: outgoing bubble draw state tinted "+drawable.getClass().getName());
+                    }
+                } catch (Throwable ignored) { }
+            }
+        }));
         quoteAccentId=context.getResources().getIdentifier("quoted_color","id",context.getPackageName());
-        bubbleContainerId=context.getResources().getIdentifier("main_layout","id",context.getPackageName());
-        de.robv.android.xposed.XposedBridge.log("Nemotron: palette quoteId="+quoteAccentId+" bubbleId="+bubbleContainerId);
         hookColorResource("getColor",int.class);
         hookColorResource("getColor",int.class,Resources.Theme.class);
         hookColorListResource("getColorStateList",int.class);
         hookColorListResource("getColorStateList",int.class,Resources.Theme.class);
-
         guard("TextView.setTextColor(int)",() -> XposedHelpers.findAndHookMethod(TextView.class,"setTextColor",int.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 p.args[0]=map((Integer)p.args[0]);
@@ -143,81 +172,6 @@ final class WhatsAppPalette {
 
     static void onViewReady(View view) {
         if (isQuoteAccent(view)) view.setBackgroundColor(BLUE);
-    }
-
-    static void tintOutgoingMessage(View row,Object message) {
-        if (row==null || message==null || bubbleContainerId==0) return;
-        try {
-            Object key=XposedHelpers.getObjectField(message,"A0j");
-            boolean outgoing=XposedHelpers.getBooleanField(key,"A02");
-            View bubble=row.findViewById(bubbleContainerId);
-            if (bubble!=null) tintBubble(bubble,outgoing);
-        } catch (Throwable ignored) { }
-    }
-
-    static void bindConversation(Activity activity) {
-        View root=activity.getWindow().getDecorView();
-        if (XposedHelpers.getAdditionalInstanceField(root,"nemotron.palette.conversation")!=null) return;
-        XposedHelpers.setAdditionalInstanceField(root,"nemotron.palette.conversation",Boolean.TRUE);
-        root.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
-            private boolean pending;
-            private final Runnable refresh=() -> { pending=false; if (root.isAttachedToWindow()) refreshVisibleBubbles(root); };
-            @Override public void onGlobalLayout() {
-                if (pending) return;
-                pending=true;
-                root.postDelayed(refresh,48L);
-            }
-        });
-        root.post(() -> refreshVisibleBubbles(root));
-    }
-
-    private static void refreshVisibleBubbles(View root) {
-        if (bubbleContainerId==0) return;
-        int[] rootPosition=new int[2];
-        root.getLocationOnScreen(rootPosition);
-        float middle=rootPosition[0]+root.getWidth()/2f;
-        ArrayDeque<View> pending=new ArrayDeque<>();
-        pending.push(root);
-        while (!pending.isEmpty()) {
-            View view=pending.pop();
-            if (view.getId()==bubbleContainerId && view.getWidth()>0 && view.getVisibility()==View.VISIBLE) {
-                int[] position=new int[2];
-                view.getLocationOnScreen(position);
-                tintBubble(view,position[0]+view.getWidth()/2f>middle);
-            }
-            if (view instanceof android.view.ViewGroup) {
-                android.view.ViewGroup group=(android.view.ViewGroup)view;
-                for (int i=0;i<group.getChildCount();i++) {
-                    View child=group.getChildAt(i);
-                    if (child!=null) pending.push(child);
-                }
-            }
-        }
-    }
-
-    private static void tintBubble(View bubble,boolean outgoing) {
-        synchronized (originalBubbleDrawables) {
-            Drawable background=bubble.getBackground();
-            if (outgoing) {
-                if (background==null) return;
-                if (!originalBubbleDrawables.containsKey(bubble)) {
-                    Drawable.ConstantState original=background.getConstantState();
-                    if (original==null) return;
-                    originalBubbleDrawables.put(bubble,original);
-                }
-                background=background.mutate();
-                background.setTint(OUTGOING);
-                background.setTintMode(PorterDuff.Mode.SRC_IN);
-                if (background!=bubble.getBackground()) bubble.setBackground(background);
-                if (!loggedSentBubble) {
-                    loggedSentBubble=true;
-                    de.robv.android.xposed.XposedBridge.log("Nemotron: native outgoing bubble drawable tinted");
-                }
-            } else {
-                Drawable.ConstantState original=originalBubbleDrawables.remove(bubble);
-                if (original!=null) bubble.setBackground(original.newDrawable(bubble.getResources()).mutate());
-            }
-        }
     }
 
     private static boolean isQuoteAccent(View view) {

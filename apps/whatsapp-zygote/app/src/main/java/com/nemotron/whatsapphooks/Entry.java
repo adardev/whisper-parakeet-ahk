@@ -198,7 +198,7 @@ public final class Entry implements IXposedHookLoadPackage {
                 if (!hooksEnabled) return;
                 EdgeToEdge.apply(activity);
                 applyAmoled(activity);
-                if (ConversationChrome.isConversation(activity)) { ConversationChrome.bind(activity); WhatsAppPalette.bindConversation(activity); }
+                if (ConversationChrome.isConversation(activity)) { ConversationChrome.bind(activity); }
                 if (!NativePages.enabled || !"com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName())) return;
                 View root = activity.getWindow().getDecorView();
                 if (XposedHelpers.getAdditionalInstanceField(root,"nemotron.layout.listener") == null) {
@@ -232,7 +232,7 @@ public final class Entry implements IXposedHookLoadPackage {
                 Activity activity=(Activity)p.thisObject;
                 if (hooksEnabled && "com.whatsapp".equals(activity.getPackageName())) {
                     EdgeToEdge.apply(activity);
-                    if (ConversationChrome.isConversation(activity)) { ConversationChrome.bind(activity); WhatsAppPalette.bindConversation(activity); }
+                    if (ConversationChrome.isConversation(activity)) { ConversationChrome.bind(activity); }
                 }
             }
         });
