@@ -4,7 +4,7 @@ Módulo LSPosed para la instalación original de WhatsApp. La aplicación objeti
 
 ## Fuente en Git
 
-El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.16 (`versionCode 16`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
+El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.17 (`versionCode 17`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
 
 ## Funciones documentadas
 

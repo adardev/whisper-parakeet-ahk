@@ -27,6 +27,14 @@ public final class Entry implements IXposedHookLoadPackage {
             }
         });
     }
+    private static void installGroupIconHook(ClassLoader loader) {
+        XposedHelpers.findAndHookMethod("X.1Qm",loader,"setIcon",Drawable.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                Drawable icon=FloatingBar.groupIcon((View)p.thisObject);
+                if (hooksEnabled && icon!=null) p.args[0]=icon;
+            }
+        });
+    }
     private static boolean attempted;
     private static synchronized void initialize(Context context,ClassLoader loader) {
         if (attempted) return;
@@ -51,6 +59,7 @@ public final class Entry implements IXposedHookLoadPackage {
         installFeature("conversation filter chrome",() -> NativeFilterChrome.install(context));
         GroupSearch.initializeIds(context);
         installFeature("visual hooks",Entry::installVisualHooks);
+        installFeature("group navigation icon",() -> installGroupIconHook(loader));
     }
     private static void installFeature(String name,Runnable action) {
         try { action.run(); de.robv.android.xposed.XposedBridge.log("Nemotron: " + name + " ready"); }

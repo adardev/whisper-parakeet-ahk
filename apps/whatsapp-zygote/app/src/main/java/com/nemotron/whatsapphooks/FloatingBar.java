@@ -437,6 +437,7 @@ final class FloatingBar {
         return event.getRawX()>=xy[0] && event.getRawX()<xy[0]+view.getWidth()*view.getScaleX() && event.getRawY()>=xy[1] && event.getRawY()<xy[1]+view.getHeight()*view.getScaleY();
     }
     private static final WeakHashMap<View,android.graphics.drawable.Drawable> groupIcons = new WeakHashMap<>();
+    static android.graphics.drawable.Drawable groupIcon(View item) { return groupIcons.get(item); }
     private static void installGroupIcon(Activity activity,View item) {
         try {
             android.graphics.drawable.Drawable icon = groupIcons.get(item);
@@ -454,7 +455,7 @@ final class FloatingBar {
             }
             // Native item handles selected state and icon tint, including animated transitions.
             try {
-                if (XposedHelpers.callMethod(item,"getIcon")!=icon) XposedHelpers.callMethod(item,"setIcon",icon);
+                if (XposedHelpers.getObjectField(item,"A0L")!=icon) XposedHelpers.callMethod(item,"setIcon",icon);
             } catch (Throwable ignored) { XposedHelpers.callMethod(item,"setIcon",icon); }
         } catch (Throwable ignored) { }
     }
