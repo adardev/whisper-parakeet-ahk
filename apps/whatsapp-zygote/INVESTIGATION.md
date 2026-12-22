@@ -146,3 +146,8 @@ Outgoing bubbles use #21C063, sampled from the microphone button in the user's s
 ### Version 0.33: prevent broad blue recoloring (2026-12-22)
 
 Removed the global hue-range replacement that turned unrelated blue or bluish colors into #0091FF, including default group avatars. The explicitly identified original blue still maps to #0091FF and the quoted reply accent remains directly targeted. On the Galaxy A54, the reported solid blue group avatar again showed its group glyph after installation. Other theme variants and every blue accent have not been individually checked.
+
+
+### Version 0.34: softer outgoing green (2026-12-22)
+
+Outgoing bubbles use #1DAB59, a slightly darker version of the prior #21C063. The installed module was rebuilt and WhatsApp restarted on the target device.
