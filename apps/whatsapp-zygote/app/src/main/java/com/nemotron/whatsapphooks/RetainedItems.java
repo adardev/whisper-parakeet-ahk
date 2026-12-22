@@ -41,6 +41,7 @@ final class RetainedItems {
                     try {
                         Object msg = XposedHelpers.callMethod(row,"getFMessage");
                         if (msg == null) return;
+                        WhatsAppPalette.tintOutgoingMessage(row,msg);
                         Object key = XposedHelpers.getObjectField(msg,"A0j");
                         String marker = messageMarker(key);
                         int dateId = row.getResources().getIdentifier("date","id",row.getContext().getPackageName());

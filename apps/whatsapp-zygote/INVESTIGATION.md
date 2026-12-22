@@ -106,3 +106,28 @@ The 0.19 `LAYOUT_FULLSCREEN` system-UI override hid the Home title and search in
 ### Version 0.21: remove only the top inset from WhatsApp content (2026-12-22)
 
 The window remains edge-to-edge with transparent system bars and short-edge cutout layout. `Entry` changes the status-bar and cutout top insets to zero for WhatsApp Views while preserving the navigation-bar, gesture and IME inset types. The keyboard mode is unchanged. The toolbar logo is tinted as WhatsApp assigns its drawable or ID to prevent a white first-frame flash. On the A54, Home/title/search and Groups remained visible after install; opening the Home search showed Gboard and the list above it. The conversation composer was not directly exercised in this check, so its keyboard overlap remains to be confirmed during normal use.
+
+
+### Version 0.22: runtime WhatsApp palette (2026-12-22)
+
+WhatsAppPalette maps native color resources, TextView colors, foreground spans, drawable tints and Canvas Paint colors within the WhatsApp process. The reviewed defaults are blue #0091ff for ticks, mentions and quoted-reply accents; outgoing bubbles #17a64b; and unread-divider text/rules #25D366. Exact source colors are remapped while alpha/state lists are preserved. Install through LSPosed and restart WhatsApp for the hooks to take effect. The source and palette lab remain in this repository.
+
+
+### Version 0.23: visible accents and outgoing bubble (2026-12-22)
+
+The sent-message bubble now maps its stock dark green to #25D366. WhatsApp's quoted_color view is directly rendered with the configured blue accent, and known blue resource/text/span/drawing values map to #0091ff. The unread separator maps the native #00A884 value to #25D366. These hooks run within the WhatsApp process and reapply whenever WhatsApp recreates the native views.
+
+
+### Version 0.24: outgoing bubble drawable (2026-12-22)
+
+The live screenshot showed that the outgoing bubble drawable did not respond to resource color remapping. The adapter bind hook now identifies outgoing message keys and tints only the native conversation_text_row drawable to #25D366, retaining its original drawable shape and restoring a saved original if a row is reused for an incoming message. The quoted_color view uses #0091ff; incoming bubbles are left unchanged.
+
+
+### Version 0.25: tint the actual sent-bubble container (2026-12-22)
+
+The A54 hierarchy shows the outgoing drawable on WhatsApp's main_layout view. The adapter hook now checks the bound message's own-message flag and tints that container's drawable to #25D366, retaining its shape and restoring a saved original when a recycled row is incoming. A content-free Xposed log confirms when the first sent bubble is tinted.
+
+
+### Version 0.27: refresh visible sent bubbles (2026-12-22)
+
+The adapter callback did not run on every entry. Conversation Activities now refresh visible `main_layout` views after layout and on scrolling; rows centered on the outgoing side receive the `#25D366` tint, while left-side incoming rows recover their original drawable if reused.

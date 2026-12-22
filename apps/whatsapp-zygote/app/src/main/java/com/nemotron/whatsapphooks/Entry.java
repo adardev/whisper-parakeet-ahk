@@ -52,6 +52,7 @@ public final class Entry implements IXposedHookLoadPackage {
         installFeature("retention metadata",() -> RetainedItems.initialize(context));
         installFeature("native navigation",() -> NativePages.install(loader));
         installFeature("native unread badges",() -> NativeBadges.install(loader));
+        installFeature("WhatsApp palette",() -> WhatsAppPalette.install(context));
         installFeature("Updates ads",() -> UpdatesAds.install(loader));
         installFeature("deleted messages",() -> RetainedItems.installMessages(loader));
         installFeature("deleted statuses",() -> RetainedItems.installStatuses(loader));
@@ -83,12 +84,12 @@ public final class Entry implements IXposedHookLoadPackage {
         installInsetsHook(ViewGroup.class);
         XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageDrawable",android.graphics.drawable.Drawable.class,new XC_MethodHook() {
@@ -197,7 +198,7 @@ public final class Entry implements IXposedHookLoadPackage {
                 if (!hooksEnabled) return;
                 EdgeToEdge.apply(activity);
                 applyAmoled(activity);
-                if (ConversationChrome.isConversation(activity)) ConversationChrome.bind(activity);
+                if (ConversationChrome.isConversation(activity)) { ConversationChrome.bind(activity); WhatsAppPalette.bindConversation(activity); }
                 if (!NativePages.enabled || !"com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName())) return;
                 View root = activity.getWindow().getDecorView();
                 if (XposedHelpers.getAdditionalInstanceField(root,"nemotron.layout.listener") == null) {
@@ -231,7 +232,7 @@ public final class Entry implements IXposedHookLoadPackage {
                 Activity activity=(Activity)p.thisObject;
                 if (hooksEnabled && "com.whatsapp".equals(activity.getPackageName())) {
                     EdgeToEdge.apply(activity);
-                    if (ConversationChrome.isConversation(activity)) ConversationChrome.bind(activity);
+                    if (ConversationChrome.isConversation(activity)) { ConversationChrome.bind(activity); WhatsAppPalette.bindConversation(activity); }
                 }
             }
         });
