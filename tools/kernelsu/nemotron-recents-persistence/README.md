@@ -4,6 +4,8 @@ This KernelSU module mounts the verified One UI Home APK candidate into the Zygo
 
 Version 1.1 keeps a small watchdog alive after boot. Every 30 seconds it checks the mount point; after a Zygote PID change or a missing mount it waits for the framework to settle, validates both hashes again, and restores the bind mount. Unknown hashes fail closed and are logged rather than overwritten.
 
+Version 1.2 uses an advisory file lock that is released when the process ends, so a stale lock directory cannot prevent startup after a reboot. It checks Zygote's mountinfo for the APK bind mount: Android's `mountpoint` returned false for this file mount, causing unnecessary repeated hashing. The session-patches hot installer delegates this target to this module while it is enabled, and its update installer now includes the immersive-status watchdog. On 2026-12-22 the updated watchdogs ran on the A54, rejected duplicate starts, and the expected APK hash was present in both Zygote and One UI Home. A full device reboot was not performed for this check.
+
 On-device diagnostic:
 
 ```sh

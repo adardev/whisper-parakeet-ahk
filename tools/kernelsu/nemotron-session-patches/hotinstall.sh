@@ -22,9 +22,13 @@ stage_candidate() (
 
 stage_candidate nemotron-oneui-home-root-candidate-home100ms.apk 595f07cc6d48a5c2bfeb600d30c9ca1c3edb949c6ffb8fc4d083981034d8771b
 stage_candidate nemotron-settings-app-filter-v2-private-dns-lock.apk 61274055d41821998cb6e1a840d7d31a63bf6290a7e842bdd532c98d0a9c3f12
-# Drop the previous Zygote mount, then activate the same validated build.
-sh "$MODDIR/oneui-control.sh" disable
-sh "$MODDIR/oneui-control.sh" enable
+# The dedicated Recents module owns this mount when enabled.
+if [ -d /data/adb/modules/nemotron-recents-persistence ] && [ ! -f /data/adb/modules/nemotron-recents-persistence/disable ]; then
+  echo oneui_delegated_to_recents_persistence
+else
+  sh "$MODDIR/oneui-control.sh" disable
+  sh "$MODDIR/oneui-control.sh" enable
+fi
 sh "$MODDIR/settings-app-filter-control.sh" enable
 sh "$MODDIR/dns-enforcer.sh"
 sh "$MODDIR/immersive-status-policy.sh" migrate

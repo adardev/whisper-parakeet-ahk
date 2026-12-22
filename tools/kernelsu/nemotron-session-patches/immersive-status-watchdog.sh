@@ -4,14 +4,14 @@ STORE=/data/adb/nemotron-session-patches
 ENABLED="$STORE/immersive-status-policy.enabled"
 DESIRED="$STORE/immersive-status-policy.desired"
 LOG=/data/local/tmp/nemotron-session-patches.log
-LOCK=/data/local/tmp/nemotron-immersive-status-watchdog.lock
+LOCK=/data/local/tmp/nemotron-immersive-status-watchdog.flock
 DEFAULT='immersive.status=apps,-com.sec.android.app.launcher'
 PATH=/system/bin:/system/xbin:/vendor/bin
 export PATH
 log() { echo "$(date '+%F %T') immersive_watchdog $*" >> "$LOG"; }
 
-mkdir "$LOCK" 2>/dev/null || exit 0
-trap 'rmdir "$LOCK" 2>/dev/null' EXIT HUP INT TERM
+exec 0>"$LOCK" || exit 1
+flock -n 0 || exit 0
 
 while :; do
   if [ "$(getprop sys.boot_completed)" = 1 ] && [ -f "$ENABLED" ]; then

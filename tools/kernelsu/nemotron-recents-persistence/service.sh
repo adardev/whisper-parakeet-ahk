@@ -1,7 +1,7 @@
 #!/system/bin/sh
 MODDIR=${0%/*}
 LOG=/data/local/tmp/nemotron-recents-persistence.log
-LOCK=/data/local/tmp/nemotron-recents-persistence.watchdog
+LOCK=/data/local/tmp/nemotron-recents-persistence.lock
 TARGET=/system/priv-app/TouchWizHome_2017/TouchWizHome_2017.apk
 SOURCE="$MODDIR/oneui-home-lock-first-page-20261201.apk"
 EXPECTED=3021a6e55ced80be2e7e5c2e06af945aca811a4094df5f4e0d9550a5d56e76c1
@@ -20,8 +20,10 @@ ready() {
       | grep -q '^package:/system/priv-app/TouchWizHome_2017/TouchWizHome_2017.apk$'
 }
 
-mkdir "$LOCK" 2>/dev/null || { log watchdog_already_running; exit 0; }
-trap 'rmdir "$LOCK" 2>/dev/null' EXIT HUP INT TERM
+# A kernel lock is released if the process dies, including across reboots.
+# The lock file itself may safely persist.
+exec 0>"$LOCK" || { log watchdog_lock_open_failed; exit 1; }
+flock -n 0 || { log watchdog_already_running; exit 0; }
 last_zyg=''
 
 activate_for_zygote() {
@@ -68,7 +70,7 @@ while :; do
   esac
 
   if [ "$zyg" = "$last_zyg" ] \
-      && nsenter -t "$zyg" -m -- mountpoint -q "$TARGET" >/dev/null 2>&1; then
+      && grep -F " $TARGET " "/proc/$zyg/mountinfo" >/dev/null 2>&1; then
     sleep 30
     continue
   fi
