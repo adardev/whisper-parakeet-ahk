@@ -96,6 +96,9 @@ final class NativePages {
                 if (!old.equals(current)) {
                     XposedBridge.log("Nemotron pager selected " + old + " -> " + current);
                     View pagerView=(View)p.thisObject;
+                    int searchId=pagerView.getResources().getIdentifier("menuitem_search","id",pagerView.getContext().getPackageName());
+                    View search=searchId==0?null:pagerView.getRootView().findViewById(searchId);
+                    if (search!=null) GroupSearch.suppressDuplicateHomeSearch(search);
                     Runnable refresh=() -> {
                         if (pagerView.isAttachedToWindow()) HomeChrome.apply(pagerView.getRootView(),CHATS);
                     };

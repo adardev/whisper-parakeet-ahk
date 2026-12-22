@@ -48,6 +48,7 @@ public final class Entry implements IXposedHookLoadPackage {
         installFeature("deleted statuses",() -> RetainedItems.installStatuses(loader));
         installFeature("view-once copies",() -> ViewOnceCopies.install(loader));
         installFeature("conversation filter chrome",() -> NativeFilterChrome.install(context));
+        GroupSearch.initializeIds(context);
         installFeature("visual hooks",Entry::installVisualHooks);
     }
     private static void installFeature(String name,Runnable action) {
@@ -55,27 +56,32 @@ public final class Entry implements IXposedHookLoadPackage {
         catch (Throwable t) { de.robv.android.xposed.XposedBridge.log("Nemotron: " + name + " unavailable (" + t.getClass().getSimpleName() + ")"); }
     }
     private static void installVisualHooks() {
+        XposedHelpers.findAndHookMethod(View.class,"setLayoutParams",ViewGroup.LayoutParams.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                if (hooksEnabled) NativeFilterChrome.constrainHeight((View)p.thisObject,(ViewGroup.LayoutParams)p.args[0]);
+            }
+        });
         XposedHelpers.findAndHookMethod(View.class, "setVisibility", int.class, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View view = (View) param.thisObject;
                 try {
-                    if (hooksEnabled && (unwantedAiControl(view) || NativeFilterChrome.blocked(view))) param.args[0] = View.GONE;
+                    if (hooksEnabled && (unwantedAiControl(view) || NativeFilterChrome.blocked(view) || GroupSearch.duplicateHomeSearch(view))) param.args[0] = View.GONE;
                 } catch (RuntimeException ignored) { }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setContentDescription",CharSequence.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setAlpha",float.class,new XC_MethodHook() {
@@ -94,7 +100,7 @@ public final class Entry implements IXposedHookLoadPackage {
         });
         XposedHelpers.findAndHookMethod(ViewGroup.class,"drawChild",android.graphics.Canvas.class,View.class,long.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (hooksEnabled && (unwantedAiControl((View)p.args[1]) || NativeFilterChrome.blocked((View)p.args[1]))) p.setResult(false);
+                if (hooksEnabled && (unwantedAiControl((View)p.args[1]) || NativeFilterChrome.blocked((View)p.args[1]) || GroupSearch.duplicateHomeSearch((View)p.args[1]))) p.setResult(false);
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageMatrix",android.graphics.Matrix.class,new XC_MethodHook() {

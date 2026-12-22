@@ -266,7 +266,7 @@ final class ConversationChrome {
         }
         if (list.getPaddingTop()!=base[0] || list.getPaddingBottom()!=base[1]+bottom)
             list.setPadding(list.getPaddingLeft(),base[0],list.getPaddingRight(),base[1]+bottom);
-        if (list instanceof ViewGroup) ((ViewGroup)list).setClipToPadding(false);
+        if (list instanceof ViewGroup && ((ViewGroup)list).getClipToPadding()) ((ViewGroup)list).setClipToPadding(false);
         floatNotices(root,toolbar,normal);
         positionStickyDate(root,toolbar,normal);
     }
@@ -583,9 +583,18 @@ final class ConversationChrome {
                 View child=toolbar.getChildAt(i);
                 if (child.isShown() && child.getClass().getName().contains("ActionMenuView") && child.getWidth()>0) { actions=child; break; }
             }
-            float start=dp(toolbar,1), end=localX(toolbar,contact)+contact.getWidth();
+            float start=dp(toolbar,1), end=start;
             View photo=find(toolbar,"conversation_contact_photo");
             if (photo!=null && photo.getVisibility()==View.VISIBLE) end=Math.max(end,localX(toolbar,photo)+photo.getWidth());
+            for (String name:new String[]{"conversation_contact_name","conversation_contact_status","conversation_contact_subtitle"}) {
+                View child=find(contact,name);
+                if (!(child instanceof android.widget.TextView) || child.getVisibility()!=View.VISIBLE) continue;
+                android.widget.TextView text=(android.widget.TextView)child;
+                android.text.Layout layout=text.getLayout();
+                if (layout==null || layout.getLineCount()==0) continue;
+                float right=localX(toolbar,text)+text.getTotalPaddingLeft()+layout.getLineRight(0);
+                end=Math.max(end,right+dp(toolbar,8));
+            }
             float gap=dp(toolbar,3), outer=dp(toolbar,1);
             if (actions != null) {
                 float left=localX(toolbar,actions), right=left+actions.getWidth();
@@ -594,7 +603,7 @@ final class ConversationChrome {
             }
             float leftTarget=Math.max(start-dp(toolbar,5),outer);
             float rightTarget=Math.min(end,toolbar.getWidth()-outer);
-            // The measured contact container keeps short names compact.
+            // The visible name and subtitle determine the capsule width.
             pill(canvas,leftTarget,rightTarget);
         }
         private void pill(Canvas canvas,float left,float right) {

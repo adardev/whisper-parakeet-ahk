@@ -11,7 +11,22 @@ import de.robv.android.xposed.XposedHelpers;
 
 /** Route both conversation tabs through WhatsApp's own search screen. */
 final class GroupSearch {
+    private static int homeSearchId,homePagerId;
     private static final String GROUP_ORIGIN = "nemotron.group.search.origin";
+    static void initializeIds(android.content.Context context) {
+        homeSearchId=context.getResources().getIdentifier("menuitem_search","id",context.getPackageName());
+        homePagerId=context.getResources().getIdentifier("pager","id",context.getPackageName());
+    }
+    static boolean duplicateHomeSearch(View view) {
+        if (!NativePages.enabled || homeSearchId==0 || view.getId()!=homeSearchId || homePagerId==0) return false;
+        View pager=view.getRootView().findViewById(homePagerId);
+        if (pager==null || !"com.whatsapp.home.ui.TabsPager".equals(pager.getClass().getName())) return false;
+        try { return Integer.valueOf(1).equals(XposedHelpers.callMethod(pager,"getCurrentItem")); }
+        catch (RuntimeException ignored) { return false; }
+    }
+    static void suppressDuplicateHomeSearch(View view) {
+        if (duplicateHomeSearch(view) && view.getVisibility()!=View.GONE) view.setVisibility(View.GONE);
+    }
     static void installFilterHooks(ClassLoader loader) {
         Class<?> controller = XposedHelpers.findClass("X.1Kl",loader);
         Class<?> providerType = XposedHelpers.findClass("X.1Kg",loader);

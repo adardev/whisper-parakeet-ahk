@@ -118,7 +118,7 @@ final class HomeChrome {
         chrome.apply();
         extendConversationLists(root);
         View updates=find(root,"updates_list");
-        if (updates instanceof ViewGroup) ((ViewGroup)updates).setClipToPadding(false);
+        if (updates instanceof ViewGroup && ((ViewGroup)updates).getClipToPadding()) ((ViewGroup)updates).setClipToPadding(false);
     }
 
     private static void extendConversationLists(View view) {
@@ -167,7 +167,7 @@ final class HomeChrome {
         }
         int padding=original[1]+extension;
         if (list.getPaddingTop()!=padding) list.setPadding(list.getPaddingLeft(),padding,list.getPaddingRight(),list.getPaddingBottom());
-        if (list instanceof ViewGroup) ((ViewGroup)list).setClipToPadding(false);
+        if (list instanceof ViewGroup && ((ViewGroup)list).getClipToPadding()) ((ViewGroup)list).setClipToPadding(false);
         if (list.getTop()==0 && Boolean.TRUE.equals(XposedHelpers.getAdditionalInstanceField(list,"nemotron.home.list.anchor.pending")) &&
                 list instanceof ViewGroup && ((ViewGroup)list).getChildCount()>0) {
             XposedHelpers.removeAdditionalInstanceField(list,"nemotron.home.list.anchor.pending");
@@ -179,7 +179,7 @@ final class HomeChrome {
             } catch (Throwable ignored) { }
         }
         parent.setClipChildren(false);
-        parent.setClipToPadding(false);
+        if (parent.getClipToPadding()) parent.setClipToPadding(false);
         clear(search);
         float elevation=Math.max(dp(search,8),list.getZ()+dp(search,4));
         if (search.getZ()<elevation) search.setZ(elevation);
