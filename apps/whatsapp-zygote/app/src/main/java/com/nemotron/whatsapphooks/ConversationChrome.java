@@ -1,6 +1,5 @@
 package com.nemotron.whatsapphooks;
 
-import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -13,7 +12,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.RelativeLayout;
 import java.util.WeakHashMap;
 import de.robv.android.xposed.XposedHelpers;
@@ -21,6 +19,7 @@ import de.robv.android.xposed.XposedHelpers;
 /** Keep the real conversation controls and draw their chrome around the native layout. */
 final class ConversationChrome {
     private static final WeakHashMap<View, int[]> listInsets = new WeakHashMap<>();
+    private static final WeakHashMap<View, Runnable> pendingChromeRestore = new WeakHashMap<>();
     static void bind(Activity activity) {
         View root = activity.getWindow().getDecorView();
         if (find(root,"conversation_root_layout") == null) return;
@@ -37,9 +36,15 @@ final class ConversationChrome {
         View contact = find(root,"conversation_contact");
         View list = root.findViewById(android.R.id.list);
         if (conversation == null || !(toolbar instanceof ViewGroup) || header == null || list == null) return;
-        boolean normal = contact != null && contact.isShown() && toolbar.isShown();
+        // Keep the chat capsule attached throughout Activity transitions. A
+        // temporary isShown()==false while the native contact view is being
+        // rebound used to remove and recreate only the left capsule, while the
+        // action capsule stayed visible.
+        boolean normal = contact != null && contact.getVisibility() != View.GONE && toolbar.getWidth() > 0;
         Chrome chrome = (Chrome)XposedHelpers.getAdditionalInstanceField(toolbar,"nemotron.chrome");
         if (normal) {
+            Runnable pending=pendingChromeRestore.remove(toolbar);
+            if (pending!=null) toolbar.removeCallbacks(pending);
             if (chrome == null) {
                 chrome = new Chrome((ViewGroup)toolbar,contact);
                 XposedHelpers.setAdditionalInstanceField(toolbar,"nemotron.chrome",chrome);
@@ -67,20 +72,31 @@ final class ConversationChrome {
             int inset = dp(toolbar,5);
             if (toolbar.getPaddingStart()!=inset || toolbar.getPaddingEnd()!=inset)
                 toolbar.setPaddingRelative(inset,toolbar.getPaddingTop(),inset,toolbar.getPaddingBottom());
-            alignPills((ViewGroup)toolbar,contact);
+            if (chrome.alignedWidth!=toolbar.getWidth() && alignPills((ViewGroup)toolbar,contact))
+                chrome.alignedWidth=toolbar.getWidth();
             alignContactText((ViewGroup)toolbar,contact);
             constrainContactText((ViewGroup)toolbar,contact);
             chrome.invalidateSelf();
-        } else if (chrome != null && toolbar.getBackground() == chrome) {
-            chrome.cancelEntrance();
-            toolbar.setBackground(chrome.original);
-            toolbar.setPaddingRelative(chrome.startPadding,toolbar.getPaddingTop(),chrome.endPadding,toolbar.getPaddingBottom());
-            chrome.restoreNavigationIcon();
-            chrome.restoreDivider();
-            resetPillPosition(contact);
-            resetPillPosition(find(toolbar,"conversation_contact_photo"));
-            View actionMenu=findActionMenu((ViewGroup)toolbar);
-            resetPillPosition(actionMenu);
+        } else if (chrome != null) {
+            if (!pendingChromeRestore.containsKey(toolbar)) {
+                Chrome restoreChrome=chrome;
+                Runnable restore=() -> {
+                    pendingChromeRestore.remove(toolbar);
+                    if (!root.isAttachedToWindow() || contact.getVisibility()!=View.GONE && toolbar.getWidth()>0) return;
+                    if (toolbar.getBackground()==restoreChrome) {
+                        toolbar.setBackground(restoreChrome.original);
+                        toolbar.setPaddingRelative(restoreChrome.startPadding,toolbar.getPaddingTop(),restoreChrome.endPadding,toolbar.getPaddingBottom());
+                        restoreChrome.restoreNavigationIcon();
+                        restoreChrome.restoreDivider();
+                    }
+                    resetPillPosition(contact);
+                    resetPillPosition(find(toolbar,"conversation_contact_photo"));
+                    resetPillPosition(findActionMenu((ViewGroup)toolbar));
+                };
+                pendingChromeRestore.put(toolbar,restore);
+                toolbar.postDelayed(restore,400L);
+            }
+            return;
         }
 
         View footer = find(root,"footer");
@@ -374,10 +390,10 @@ final class ConversationChrome {
             translateX(text,base+photoRight+gap-nativeX);
         }
     }
-    private static void alignPills(ViewGroup toolbar,View contact) {
-        if (toolbar.getWidth()==0 || contact.getWidth()==0) return;
+    private static boolean alignPills(ViewGroup toolbar,View contact) {
+        if (toolbar.getWidth()==0 || contact.getWidth()==0) return false;
         View actions=findActionMenu(toolbar);
-        if (actions==null || actions.getWidth()==0) return;
+        if (actions==null || actions.getWidth()==0) return false;
         View photo=find(toolbar,"conversation_contact_photo");
         float contactBase=baseTranslation(contact),photoBase=photo==null?0f:baseTranslation(photo),actionsBase=baseTranslation(actions);
         float start=localX(toolbar,contact)-contact.getTranslationX()+contactBase;
@@ -394,6 +410,7 @@ final class ConversationChrome {
         translateX(contact,contactBase+contactShift);
         if (photo!=null) translateX(photo,photoBase+contactShift);
         translateX(actions,actionsBase+rightMargin-targetMargin);
+        return true;
     }
     private static void constrainContactText(ViewGroup toolbar,View contact) {
         float right=localX(toolbar,contact)+contact.getWidth();
@@ -433,8 +450,7 @@ final class ConversationChrome {
         Object originalDividerVisibility;
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final RectF bounds = new RectF();
-        float animatedLeft=Float.NaN,animatedRight=Float.NaN,targetLeft=Float.NaN,targetRight=Float.NaN;
-        ValueAnimator pillAnimator;
+        int alignedWidth;
         Chrome(ViewGroup toolbar,View contact) {
             this.toolbar=toolbar; this.contact=contact; original=toolbar.getBackground();
             startPadding=toolbar.getPaddingStart(); endPadding=toolbar.getPaddingEnd();
@@ -487,19 +503,8 @@ final class ConversationChrome {
                 if (child.isShown() && child.getClass().getName().contains("ActionMenuView") && child.getWidth()>0) { actions=child; break; }
             }
             float start=localX(toolbar,contact), end=start+contact.getWidth();
-            float contentEnd=0;
-            for (String name : new String[]{"conversation_contact_name","conversation_contact_status","conversation_contact_subtitle"}) {
-                View child=find(contact,name);
-                if (!(child instanceof android.widget.TextView) || !child.isShown()) continue;
-                android.widget.TextView text=(android.widget.TextView)child;
-                android.text.Layout layout=text.getLayout();
-                if (layout==null || layout.getLineCount()==0) continue;
-                float width=Math.min(text.getWidth(),layout.getLineWidth(0)+text.getTotalPaddingLeft()+text.getTotalPaddingRight());
-                contentEnd=Math.max(contentEnd,localX(toolbar,text)+width+dp(toolbar,14));
-            }
-            if (contentEnd>start) end=Math.min(end,contentEnd);
             View photo = find(toolbar,"conversation_contact_photo");
-            if (photo != null && photo.isShown()) {
+            if (photo != null && photo.getVisibility()==View.VISIBLE) {
                 float photoX=localX(toolbar,photo);
                 start = Math.min(start,photoX);
                 end = Math.max(end,photoX+photo.getWidth());
@@ -512,32 +517,10 @@ final class ConversationChrome {
             }
             float leftTarget=Math.max(start-dp(toolbar,5),outer);
             float rightTarget=Math.min(end,toolbar.getWidth()-outer);
-            float[] animated=animateContactPill(leftTarget,rightTarget);
-            pill(canvas,animated[0],animated[1]);
-        }
-        private float[] animateContactPill(float left,float right) {
-            if (Float.isNaN(animatedLeft) || Float.isNaN(animatedRight)) {
-                if (pillAnimator!=null && pillAnimator.isRunning()) pillAnimator.cancel();
-                animatedLeft=targetLeft=left; animatedRight=targetRight=right;
-                return new float[]{left,right};
-            }
-            float threshold=dp(toolbar,2);
-            if (Math.abs(left-targetLeft)>threshold || Math.abs(right-targetRight)>threshold) {
-                if (pillAnimator!=null) pillAnimator.cancel();
-                float fromLeft=animatedLeft,fromRight=animatedRight;
-                targetLeft=left; targetRight=right;
-                pillAnimator=ValueAnimator.ofFloat(0f,1f);
-                pillAnimator.setDuration(180L);
-                pillAnimator.setInterpolator(new DecelerateInterpolator());
-                pillAnimator.addUpdateListener(animation -> {
-                    float fraction=(Float)animation.getAnimatedValue();
-                    animatedLeft=fromLeft+(targetLeft-fromLeft)*fraction;
-                    animatedRight=fromRight+(targetRight-fromRight)*fraction;
-                    invalidateSelf();
-                });
-                pillAnimator.start();
-            }
-            return new float[]{animatedLeft,animatedRight};
+            // Use the stable native contact container instead of text width.
+            // The name/status arrive asynchronously and would otherwise make
+            // the left capsule visibly resize during chat entry.
+            pill(canvas,leftTarget,rightTarget);
         }
         private void pill(Canvas canvas,float left,float right) {
             float inset=dp(toolbar,4);

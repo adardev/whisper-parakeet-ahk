@@ -213,6 +213,10 @@ final class FloatingBar {
             int updates=recycler.getResources().getIdentifier("updates_list","id",recycler.getContext().getPackageName());
             if (recycler.getId()!=updates) return;
         } else if (recycler.getId() != android.R.id.list) return;
+        // WhatsApp can reattach its native filter-chip strip while the
+        // conversation RecyclerView scrolls. Remove it in the same scroll
+        // callback so it cannot flash over the custom Chats/Groups layout.
+        hideFilters(root);
         cancelIdle(nav);
         boolean next = dy > 0;
         if (you) {
@@ -490,13 +494,52 @@ final class FloatingBar {
         return false;
     }
     private static void hideFilters(View view) {
-        if (view.getId() != View.NO_ID) try {
-            if ("conversations_swipe_to_reveal_container".equals(view.getResources().getResourceEntryName(view.getId()))) {
-                ViewGroup.LayoutParams lp = view.getLayoutParams();
-                if (lp != null && lp.height != 0) {lp.height=0;view.setLayoutParams(lp);}
+        inspectAndHideFilters(view);
+    }
+    private static final class FilterSummary {
+        int categories;
+        int top = Integer.MAX_VALUE;
+        int bottom = Integer.MIN_VALUE;
+        void add(FilterSummary other) {
+            categories |= other.categories;
+            top = Math.min(top,other.top);
+            bottom = Math.max(bottom,other.bottom);
+        }
+    }
+    private static FilterSummary inspectAndHideFilters(View view) {
+        FilterSummary found = new FilterSummary();
+        if (view instanceof TextView && view.getVisibility() == View.VISIBLE) {
+            String text = ((TextView)view).getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            int category = 0;
+            if ("all".equals(text) || "all chats".equals(text) || "todo".equals(text) || "todos".equals(text)) category = 1;
+            else if ("group".equals(text) || "groups".equals(text) || "grupo".equals(text) || "grupos".equals(text)) category = 2;
+            else if ("favorite".equals(text) || "favorites".equals(text) || "favorito".equals(text) || "favoritos".equals(text) || "favoritas".equals(text)) category = 4;
+            if (category != 0) {
+                int[] location = new int[2];
+                view.getLocationOnScreen(location);
+                int centerY = location[1] + view.getHeight()/2;
+                found.categories = category;
+                found.top = centerY;
+                found.bottom = centerY;
             }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)view;
+            for (int i=0;i<group.getChildCount();i++) found.add(inspectAndHideFilters(group.getChildAt(i)));
+        }
+        boolean swipeReveal = false;
+        if (view.getId() != View.NO_ID) try {
+            swipeReveal = "conversations_swipe_to_reveal_container".equals(view.getResources().getResourceEntryName(view.getId()));
         } catch (RuntimeException ignored) { }
-        if (view instanceof ViewGroup) for (int i=0;i<((ViewGroup)view).getChildCount();i++) hideFilters(((ViewGroup)view).getChildAt(i));
+        boolean filterStrip = view instanceof ViewGroup && found.categories == 7
+            && found.bottom-found.top <= Math.round(view.getResources().getDisplayMetrics().density*36f);
+        if (filterStrip || swipeReveal) {
+            if (view.getVisibility() != View.GONE) view.setVisibility(View.GONE);
+            ViewGroup.LayoutParams lp = view.getLayoutParams();
+            if (lp != null && lp.height != 0) { lp.height=0; view.setLayoutParams(lp); }
+            return new FilterSummary();
+        }
+        return found;
     }
     private static void rename(View v) {
         if (v instanceof TextView && ((TextView)v).getText().toString().startsWith("Communit")) ((TextView)v).setText("Groups");
