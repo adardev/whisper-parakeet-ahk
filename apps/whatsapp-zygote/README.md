@@ -2,6 +2,14 @@
 
 Módulo LSPosed para la instalación original de WhatsApp. La aplicación objetivo permanece `com.whatsapp`; este módulo no reemplaza ni modifica su APK instalado.
 
+## Opciones de aplicación y firma
+
+La implementación disponible usa `KernelSU → Zygisk Next → LSPosed → Nemotron WhatsApp Hooks`, con alcance limitado a WhatsApp. El módulo invoca la API de Xposed, por lo que necesita LSPosed además de Zygisk. Desactivar LSPosed impide que se apliquen estos hooks. WhatsApp conserva su APK instalado y su firma original.
+
+El parche de One UI Home usa otro mecanismo: KernelSU monta un APK candidato para el proceso del launcher. El nombre del paquete y la ruta pueden coincidir con los originales, pero eso no hace que un APK modificado conserve una firma válida del fabricante. Modificar un APK invalida su firma anterior; solo quien posee la clave de firma correspondiente puede volver a firmarlo con esa identidad. El montaje tampoco restituye la firma original.
+
+Una segunda implementación mediante Zygisk directo podría mantener el APK original de WhatsApp. Requeriría adaptar los hooks actuales y comprobar de nuevo las funciones y la compatibilidad. **Esa implementación todavía no existe ni está verificada en este repositorio**; la opción disponible y probada aquí sigue siendo LSPosed.
+
 ## Fuente en Git
 
 El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.35 (`versionCode 35`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
