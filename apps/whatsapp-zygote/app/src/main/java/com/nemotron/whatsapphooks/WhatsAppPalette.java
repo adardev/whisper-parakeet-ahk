@@ -163,8 +163,6 @@ final class WhatsAppPalette {
         int alpha=color&0xff000000;
         int rgb=color&0x00ffffff;
         if (rgb==(OLD_BLUE&0x00ffffff)) return alpha|(BLUE&0x00ffffff);
-        int red=(color>>>16)&255,green=(color>>>8)&255,blue=color&255;
-        if (blue>=60 && blue>green*0.94f && blue-red>=28 && green>=red*0.65f) return alpha|(BLUE&0x00ffffff);
         if (rgb==(OLD_OUTGOING&0x00ffffff)) return alpha|(OUTGOING&0x00ffffff);
         if (rgb==(OLD_UNREAD&0x00ffffff)) return alpha|(UNREAD&0x00ffffff);
         return color;

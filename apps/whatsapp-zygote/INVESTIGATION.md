@@ -141,3 +141,8 @@ On WhatsApp 2.26.49.97, main_layout has no bubble background. The conversation r
 ### Version 0.32: match the microphone button (2026-12-22)
 
 Outgoing bubbles use #21C063, sampled from the microphone button in the user's screenshot. The unread divider remains #25D366. The native bubble draw-state hook and all other palette roles are unchanged.
+
+
+### Version 0.33: prevent broad blue recoloring (2026-12-22)
+
+Removed the global hue-range replacement that turned unrelated blue or bluish colors into #0091FF, including default group avatars. The explicitly identified original blue still maps to #0091FF and the quoted reply accent remains directly targeted. On the Galaxy A54, the reported solid blue group avatar again showed its group glyph after installation. Other theme variants and every blue accent have not been individually checked.
