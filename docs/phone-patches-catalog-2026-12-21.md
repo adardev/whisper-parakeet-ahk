@@ -50,3 +50,6 @@ El código fuente, APK y diseñador interactivo de colores de **Nemotron WhatsAp
 - Este inventario y el módulo WhatsApp pertenecen a `adardev/whisper-parakeet-ahk`, rama `nemotron-root`.
 - `adardev/android-helium-browser-private` es un proyecto separado de navegador. No se copian aquí cambios de APK ni se mezclan sus archivos con los parches del teléfono.
 - Las ramas de reparación One UI se preservan como ramas separadas; su documentación histórica se encuentra en los archivos `docs/oneui-home-*.md` y `docs/session-patches-boot-*.md`.
+
+
+El 22 de diciembre, session-patches 1.12.2 dejó de sobrescribir la política temporal immersive.status=apps que One UI Home usa durante Recientes y gestos. Los registros mostraron reactivaciones del vigilante anterior durante esos cambios; ahora acepta esa variante cuando la configuración deseada incluye la excepción del launcher y sigue restaurando la política ante otros valores.

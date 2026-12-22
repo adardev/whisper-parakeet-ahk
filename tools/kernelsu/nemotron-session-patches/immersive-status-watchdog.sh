@@ -19,7 +19,12 @@ while :; do
     [ ! -s "$DESIRED" ] || desired=$(cat "$DESIRED")
     current=$(settings get global policy_control 2>/dev/null || true)
     [ "$current" = null ] && current=''
-    if [ "$current" != "$desired" ]; then
+    # One UI Home deliberately removes its exemption during app/Recents
+    # gestures and restores it once Home settles. Both values are valid.
+    valid=0
+    [ "$current" = "$desired" ] && valid=1
+    if [ "$desired" = "$DEFAULT" ] && [ "$current" = 'immersive.status=apps' ]; then valid=1; fi
+    if [ "$valid" -eq 0 ]; then
       if sh "$MODDIR/immersive-status-policy.sh" apply >> "$LOG" 2>&1; then
         log policy_reapplied
       else
