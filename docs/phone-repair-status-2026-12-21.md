@@ -18,7 +18,7 @@ The phone's `/data` volume reported 105 GB used of 106 GB, with about 1.1 GB fre
 
 ## Preservation
 
-- Repository branch `nemotron-root` is at commit `b8f7024` and matched `origin/nemotron-root` when checked.
+- Repository branch `nemotron-root` is at commit `0dbc86c` and matched `origin/nemotron-root` before the documentation additions in this follow-up.
 - The 33 pre-existing local files under `artifacts/` (567,787,192 bytes) remain in the worktree. A second copy was made at `C:\Users\adaredu\work\phone-root-patch-preservation-20261221\repo-artifacts-copy-20261221`; all file SHA-256 values were checked against the originals. The matching inventory is `C:\Users\adaredu\work\phone-root-patch-preservation-20261221\artifacts-inventory-20261221.csv`.
 - Existing LSPosed configuration/log and patch recovery copies are retained under `C:\Users\adaredu\work\phone-root-patch-preservation-20261221\` and on the phone under `/data/adb/nemotron-session-patches/backup-recovery-20261221/`.
 - The source and Nemotron module APK changes are committed and pushed. Personal screenshots/videos and the locally modified full WhatsApp APK in `artifacts/` remain local and were not published to GitHub.
