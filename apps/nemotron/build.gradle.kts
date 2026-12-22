@@ -13,9 +13,13 @@ require(component in setOf("core", "integrated")) {
 val coreOnly = component == "core"
 
 val prepareAndroidAutoPatchResource by tasks.registering(Copy::class) {
-    from(rootProject.file("artifacts/android-auto-rail/android-auto-18.1.164344-rail-1dp.apk"))
+    from(rootProject.file("artifacts/android-auto-rail/android-auto-rail-candidate.apk")) {
+        rename { "android_auto_rail_candidate.apk" }
+    }
+    from(rootProject.file("artifacts/android-auto-rail/android-auto-rail-candidate.apk.manifest")) {
+        rename { "android_auto_rail_manifest.txt" }
+    }
     into(layout.buildDirectory.dir("generated/androidAutoPatchRes/raw"))
-    rename { "android_auto_rail_candidate.apk" }
 }
 
 val coreResources = layout.buildDirectory.dir("generated/coreResources")
@@ -35,13 +39,14 @@ val prepareCoreResources by tasks.registering(Sync::class) {
 android {
     namespace = "com.nemotron.voiceime"
     compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = if (coreOnly) "com.nemotron.core" else "com.nemotron.voiceime2"
         minSdk = 29
         targetSdk = if (coreOnly) 33 else 35
-        versionCode = 17
-        versionName = "2.2"
+        versionCode = 18
+        versionName = "2.3"
     }
 
     buildTypes {

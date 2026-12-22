@@ -2,22 +2,22 @@
 
 Estado al 6 de noviembre de 2026: probado con el teléfono y Desktop Head Unit (DHU) a 800 × 480, incluido un ciclo de apagado y encendido del tile de Android Auto. La barra dejó de verse y la proyección ocupó prácticamente toda la altura. Falta verificar la pantalla física del Suzuki.
 
-El parche corresponde exclusivamente a Android Auto `18.1.164344` (`181164344`). Cambia a 1 dp cuatro dimensiones en `resources.arsc`: `car_rail_height`, `cielo_rail_height`, `floating_rail_space_height` y `rail_height`. La tabla difiere en cuatro bytes; los otros 4,947 archivos no correspondientes a firmas permanecieron iguales. El valor 0 dp hizo fallar la proyección porque la pantalla virtual exige una altura positiva; no se debe usar.
+El candidato actual se generó desde Android Auto `18.1.164344` (`181164344`). El constructor ya localiza por nombre cuatro dimensiones en `resources.arsc` —`car_rail_height`, `cielo_rail_height`, `floating_rail_space_height` y `rail_height`— y cambia sus valores a 1 dp sin asumir IDs de recurso fijos. Para actualizar Android Auto, reconstruye el candidato desde el `base.apk` instalado y conserva junto a él el manifiesto con los hashes del original y del candidato. Si una futura APK cambia o elimina esos recursos, el constructor se detiene sin crear un candidato.
 
-`tools/android-auto/patch-resources.ps1` reproduce la modificación sobre una copia local del APK original. Produce un APK sin firmar; la copia de prueba se firmó localmente con una clave de depuración. Ni APK, claves, capturas ni datos personales se incluyen aquí. Las capturas de DHU pueden contener la ubicación del usuario.
+`tools/android-auto/build-patched-apk.ps1` ejecuta el constructor estructural, alinea y firma el APK privado, verifica la firma y genera el manifiesto. La firma local solo se usa para el montaje privado en Zygote; Android Auto conserva su APK original del sistema. Ni claves ni datos personales se incluyen aquí. Las capturas de DHU pueden contener la ubicación del usuario.
 
 ## Aplicación temporal
 
 El tile de Nemotron activa `AndroidAutoRailPatch` al encenderse y limpia el montaje al apagarse. El APK candidato se empaqueta como recurso de Nemotron desde el artefacto versionado y se vuelve a copiar a `/data/local/tmp` antes de cada activación; así, que Android limpie ese directorio ya no deja el parche permanentemente ausente. Nemotron comprueba el SHA-256 del recurso antes de copiarlo, y el controlador `android_auto_rail_control.sh` verifica tanto el original como el candidato antes de montar el APK solo dentro del espacio de montaje de zygote64. El sistema y PackageManager siguen viendo el APK original. Al apagar el tile, se desmontan las instancias heredadas asociadas a ese candidato. Si cambia la versión original, el parche se omite y se usa Android Auto original.
 
-El candidato probado está en `artifacts/android-auto-rail/android-auto-18.1.164344-rail-1dp.apk`, SHA-256 `6e14eb65f4df0293352ed5da478ada2445341b776956746693e75da205d17cd8`. El original tiene SHA-256 `f3e90ea898469991785dbf91500e1d50db4c637e0e67483065ee0813e3b59c73`. Una actualización de Android Auto necesita un parche revisado para la nueva versión.
+El candidato instalado de la versión actual está en `artifacts/android-auto-rail/android-auto-rail-candidate.apk`; su manifiesto está en `artifacts/android-auto-rail/android-auto-rail-candidate.apk.manifest`. El constructor acepta otra versión cuando el `base.apk` contiene los cuatro recursos dimensionales con esos nombres. El control valida el hash de la base instalada contra el manifiesto antes de montar el candidato, por lo que un candidato viejo no se aplica sobre una actualización nueva.
 
 El montaje es privado al namespace de Zygote y se pierde si Zygote se reinicia.
-El módulo KernelSU `nemotron-session-patches` ahora prepara y aplica el
-candidato 18.1.164344 durante su hook de arranque, después de validar que el
-APK original coincide. El tile sigue pudiendo encender y apagar el parche en la
-sesión. Si Android Auto se actualiza y cambia el APK original, el hook omite el
-montaje; requiere reconstruir el candidato para esa versión. El estado y hashes
+El módulo KernelSU `nemotron-session-patches` prepara y aplica el candidato
+descrito por el manifiesto durante su hook de arranque. El tile sigue pudiendo
+encender y apagar el parche en la sesión. Si Android Auto se actualiza y cambia
+el APK original, el control omite el montaje hasta reconstruir el candidato
+desde la nueva base. El estado y hashes
 del arranque se documentan en
 [`session-patches-boot-2026-11-22.md`](session-patches-boot-2026-11-22.md).
 

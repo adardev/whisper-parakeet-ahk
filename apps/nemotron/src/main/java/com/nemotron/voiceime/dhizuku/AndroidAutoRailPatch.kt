@@ -6,13 +6,11 @@ import com.nemotron.voiceime.R
 import java.io.File
 import java.security.MessageDigest
 
-/** Applies the version-checked Android Auto APK only in app mount namespaces. */
+/** Applies the candidate built for the installed Android Auto APK in a private mount namespace. */
 object AndroidAutoRailPatch {
     private const val TAG = "AndroidAutoRailPatch"
-    private const val CANDIDATE_NAME = "nemotron-aa-18_1-rail1dp.apk"
-    private const val CANDIDATE_SHA256 = "6e14eb65f4df0293352ed5da478ada2445341b776956746693e75da205d17cd8"
-    private const val CANDIDATE_LENGTH = 35_538_663L
-    private const val DEVICE_CANDIDATE = "/data/local/tmp/$CANDIDATE_NAME"
+    private const val CANDIDATE_NAME = "nemotron-aa-rail-candidate.apk"
+    private const val MANIFEST_NAME = "$CANDIDATE_NAME.manifest"
     private val lock = Any()
 
     fun enable(context: Context): Boolean = run(context, "enable")
@@ -39,38 +37,56 @@ object AndroidAutoRailPatch {
         }
     }
 
-    /** Restore the verified APK after Android clears /data/local/tmp. */
+    /** Extracts a candidate and manifest generated from the installed base APK. */
     private fun stageCandidate(context: Context): Boolean {
         val cached = File(context.filesDir, CANDIDATE_NAME)
-        if (!cached.isFile || cached.length() != CANDIDATE_LENGTH) {
-            val temporary = File(context.filesDir, "$CANDIDATE_NAME.tmp")
-            try {
+        val manifestFile = File(context.filesDir, MANIFEST_NAME)
+        val temporary = File(context.filesDir, "$CANDIDATE_NAME.tmp")
+        try {
+            val manifestText = context.resources.openRawResource(R.raw.android_auto_rail_manifest)
+                .bufferedReader().use { it.readText() }
+            val manifest = manifestText.lineSequence()
+                .mapNotNull { line ->
+                    val split = line.trim().split('=', limit = 2)
+                    if (split.size == 2) split[0] to split[1] else null
+                }.toMap()
+            val expected = manifest["candidate_sha256"]?.lowercase()
+            val stock = manifest["stock_sha256"]?.lowercase()
+            if (!isSha256(expected) || !isSha256(stock)) {
+                Log.e(TAG, "Android Auto candidate manifest is invalid")
+                return false
+            }
+            if (!cached.isFile || sha256(cached) != expected) {
                 context.resources.openRawResource(R.raw.android_auto_rail_candidate).use { input ->
                     temporary.outputStream().use { output -> input.copyTo(output) }
                 }
-                if (temporary.length() != CANDIDATE_LENGTH || sha256(temporary) != CANDIDATE_SHA256) {
+                if (sha256(temporary) != expected) {
                     temporary.delete()
-                    Log.e(TAG, "Bundled Android Auto candidate has an unexpected SHA-256")
+                    Log.e(TAG, "Bundled Android Auto candidate does not match its manifest")
                     return false
                 }
-                cached.delete()
+                if (cached.exists() && !cached.delete()) {
+                    temporary.delete()
+                    Log.e(TAG, "Could not replace the cached Android Auto candidate")
+                    return false
+                }
                 if (!temporary.renameTo(cached)) {
                     temporary.delete()
                     Log.e(TAG, "Could not cache the Android Auto candidate")
                     return false
                 }
-            } catch (error: Exception) {
-                temporary.delete()
-                Log.e(TAG, "Could not extract the Android Auto candidate", error)
-                return false
             }
+            manifestFile.writeText(manifestText)
+            return true
+        } catch (error: Exception) {
+            temporary.delete()
+            Log.e(TAG, "Could not stage the Android Auto candidate", error)
+            return false
         }
-        val copied = RootShellManager.execShellFresh(
-            arrayOf("cp", "-f", cached.absolutePath, DEVICE_CANDIDATE), timeoutMs = 30_000L
-        ) != null
-        if (!copied) Log.e(TAG, "Could not stage the Android Auto candidate on device")
-        return copied
     }
+
+    private fun isSha256(value: String?): Boolean =
+        value != null && value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' }
 
     private fun sha256(file: File): String? {
         if (!file.isFile) return null

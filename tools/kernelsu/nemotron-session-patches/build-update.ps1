@@ -2,8 +2,9 @@ param(
     [Parameter(Mandatory = $true)][string]$CandidateApk,
     [Parameter(Mandatory = $true)][string]$SettingsCandidateApk,
     [Parameter(Mandatory = $true)][string]$DialerCandidateApk,
-    [string]$AndroidAutoCandidateApk = (Join-Path $PSScriptRoot '..\..\..\artifacts\android-auto-rail\android-auto-18.1.164344-rail-1dp.apk'),
-    [string]$OutputZip = (Join-Path $env:TEMP 'nemotron-session-patches-v1.11.4.zip'),
+    [string]$AndroidAutoCandidateApk = (Join-Path $PSScriptRoot '..\..\..\artifacts\android-auto-rail\android-auto-rail-candidate.apk'),
+    [string]$AndroidAutoManifestPath,
+    [string]$OutputZip = (Join-Path $env:TEMP 'nemotron-session-patches-v1.11.5.zip'),
     [string]$CoreApk,
     [Parameter(Mandatory = $true)][string]$WazeCandidateApk,
     [string]$SystemUiCandidateApk,
@@ -28,7 +29,13 @@ if ($settingsActual -ne $settingsExpected) { throw "Settings candidate hash mism
 $dialerExpected = 'f90284b44047fb60817cb2911fbb3cb1aba9ee009fa272db920827b8793e60e5'
 $dialerActual = (Get-FileHash -LiteralPath $DialerCandidateApk -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($dialerActual -ne $dialerExpected) { throw "Samsung Phone candidate hash mismatch: $dialerActual" }
-$androidAutoExpected = '6e14eb65f4df0293352ed5da478ada2445341b776956746693e75da205d17cd8'
+if (-not $AndroidAutoManifestPath) { $AndroidAutoManifestPath = "$AndroidAutoCandidateApk.manifest" }
+if (-not (Test-Path -LiteralPath $AndroidAutoManifestPath -PathType Leaf)) { throw "Android Auto candidate manifest missing: $AndroidAutoManifestPath" }
+$androidAutoManifest = Get-Content -LiteralPath $AndroidAutoManifestPath -Raw
+if ($androidAutoManifest -notmatch '(?m)^stock_sha256=([0-9a-f]{64})\s*$' -or $androidAutoManifest -notmatch '(?m)^candidate_sha256=([0-9a-f]{64})\s*$') {
+    throw 'Android Auto candidate manifest is malformed.'
+}
+$androidAutoExpected = [regex]::Match($androidAutoManifest, '(?m)^candidate_sha256=([0-9a-f]{64})\s*$').Groups[1].Value
 $androidAutoActual = (Get-FileHash -LiteralPath $AndroidAutoCandidateApk -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($androidAutoActual -ne $androidAutoExpected) { throw "Android Auto candidate hash mismatch: $androidAutoActual" }
 foreach ($name in @('boot-completed.sh','service.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','nemotron-root-actions.sh','hotinstall.sh','customize.sh')) {
@@ -51,7 +58,8 @@ try {
     Copy-Item -LiteralPath $CandidateApk -Destination (Join-Path $stage 'nemotron-oneui-home-root-candidate-home100ms.apk')
     Copy-Item -LiteralPath $SettingsCandidateApk -Destination (Join-Path $stage 'nemotron-settings-app-filter-v2-private-dns-lock.apk')
     Copy-Item -LiteralPath $DialerCandidateApk -Destination (Join-Path $stage 'nemotron-samsung-dialer-fullscreen.apk')
-    Copy-Item -LiteralPath $AndroidAutoCandidateApk -Destination (Join-Path $stage 'nemotron-aa-18_1-rail1dp.apk')
+    Copy-Item -LiteralPath $AndroidAutoCandidateApk -Destination (Join-Path $stage 'nemotron-aa-rail-candidate.apk')
+    Copy-Item -LiteralPath $AndroidAutoManifestPath -Destination (Join-Path $stage 'nemotron-aa-rail-candidate.apk.manifest')
     Copy-Item -LiteralPath (Join-Path $module 'core-package.sh') -Destination $stage
     if ($CoreApk) {
         Copy-Item -LiteralPath (Join-Path $module 'action.sh') -Destination $stage
@@ -59,8 +67,8 @@ try {
         $managedProp = @(
             'id=nemotron-session-patches'
             'name=Nemotron'
-            'version=1.11.4'
-            'versionCode=27'
+            'version=1.11.5'
+            'versionCode=28'
             'author=Nemotron'
             'description=Nemotron Core, system automation and boot patches managed by KernelSU.'
         )

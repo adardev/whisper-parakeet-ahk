@@ -90,9 +90,11 @@ dialer=nemotron-samsung-dialer-fullscreen.apk
 if prepare "$dialer" f90284b44047fb60817cb2911fbb3cb1aba9ee009fa272db920827b8793e60e5; then
  sh "$MODDIR/dialer-control.sh" enable >> "$LOG" 2>&1 || log samsung_dialer_failed
 fi
-android_auto=nemotron-aa-18_1-rail1dp.apk
-if prepare "$android_auto" 6e14eb65f4df0293352ed5da478ada2445341b776956746693e75da205d17cd8; then
- sh "$MODDIR/android-auto-rail-control.sh" enable >> "$LOG" 2>&1 || log android_auto_rail_failed
+if [ -f "$MODDIR/nemotron-aa-rail-candidate.apk" ] \
+  && [ -f "$MODDIR/nemotron-aa-rail-candidate.apk.manifest" ]; then
+  sh "$MODDIR/android-auto-rail-control.sh" enable >> "$LOG" 2>&1 || log android_auto_rail_failed
+else
+  log android_auto_rail_candidate_missing
 fi
 fi
 # SystemUI is session mounted only after stock/candidate validation. A failed

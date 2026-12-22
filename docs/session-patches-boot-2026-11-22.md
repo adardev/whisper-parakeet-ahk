@@ -17,6 +17,16 @@ firmas y hashes.
 | HoneyBoard y SystemUI/fondo | Candidatos conocidos | Hashes fijados en `boot-completed.sh` | Hook de arranque; SystemUI conserva su vigilancia de reversión |
 | Política inmersiva activada por Nemotron | `immersive-status-policy.sh` | Estado y valor anterior en `/data/adb/nemotron-session-patches/` | Se reaplica tras el arranque y permite restaurar la política previa |
 
+## Generación Android Auto por estructura — 21 dic 2026
+
+La fila de Android Auto registra el candidato probado originalmente para
+18.1.164344. El constructor mantenido ahora resuelve las cuatro dimensiones
+por nombre en cada APK base y genera un manifiesto nuevo de hashes. El control
+de KernelSU y el tile de Core leen ese manifiesto; por eso no aplican un
+candidato de una base anterior y pueden usar un candidato reconstruido tras
+actualizar Android Auto. El procedimiento y las verificaciones están en
+[`android-auto-offline-patch.md`](android-auto-offline-patch.md).
+
 El APK v7 de Waze se conserva en el almacén persistente de KernelSU. El hook
 rechaza cualquier candidato distinto: los experimentos anteriores de templates
 que causaban pantalla negra no se vuelven a activar. La ruta directa a navegación

@@ -13,5 +13,14 @@ foreach ($name in @('module.prop','boot-completed.sh','service.sh','oneui-contro
 $settingsControl = Join-Path $module '..\settings-app-filter\control.sh'
 & $Adb push $settingsControl "$stage/settings-app-filter-control.sh"
 if ($LASTEXITCODE -ne 0) { throw 'Cannot push settings-app-filter-control.sh' }
+$androidAutoCandidate = Join-Path $PSScriptRoot '..\..\artifacts\android-auto-rail\android-auto-rail-candidate.apk'
+$androidAutoManifest = "$androidAutoCandidate.manifest"
+foreach ($file in @($androidAutoCandidate,$androidAutoManifest)) {
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing Android Auto candidate input: $file" }
+}
+& $Adb push $androidAutoCandidate "$stage/nemotron-aa-rail-candidate.apk"
+if ($LASTEXITCODE -ne 0) { throw 'Cannot push Android Auto candidate' }
+& $Adb push $androidAutoManifest "$stage/nemotron-aa-rail-candidate.apk.manifest"
+if ($LASTEXITCODE -ne 0) { throw 'Cannot push Android Auto manifest' }
 & $Adb shell 'su -mm -c "sh /data/local/tmp/nemotron-session-patches-update/install-update.sh"'
 if ($LASTEXITCODE -ne 0) { throw 'Installation failed' }

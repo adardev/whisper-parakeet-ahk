@@ -19,6 +19,16 @@ if [ -f "$stage/nemotron-waze-aa-candidate.apk" ] || [ -f "$stage/nemotron-waze-
  waze_path=$(pm path com.waze 2>/dev/null | sed -n '1s/^package://p')
  [ -n "$waze_path" ] && [ "$(sha256sum "$waze_path" | cut -d ' ' -f1)" = "$waze_stock" ] || { echo waze_stock_hash_mismatch; exit 1; }
 fi
+if [ -f "$stage/nemotron-aa-rail-candidate.apk" ] || [ -f "$stage/nemotron-aa-rail-candidate.apk.manifest" ]; then
+ [ -f "$stage/nemotron-aa-rail-candidate.apk" ] && [ -f "$stage/nemotron-aa-rail-candidate.apk.manifest" ] || { echo android_auto_candidate_pair_missing; exit 1; }
+ aa_hash=$(sed -n 's/^candidate_sha256=//p' "$stage/nemotron-aa-rail-candidate.apk.manifest" | head -n 1)
+ aa_stock=$(sed -n 's/^stock_sha256=//p' "$stage/nemotron-aa-rail-candidate.apk.manifest" | head -n 1)
+ case "$aa_hash:$aa_stock" in *[!0-9a-f:]*|'':*|*:'' ) echo android_auto_manifest_invalid; exit 1;; esac
+ [ "${#aa_hash}" -eq 64 ] && [ "${#aa_stock}" -eq 64 ] || { echo android_auto_manifest_invalid; exit 1; }
+ [ "$(sha256sum "$stage/nemotron-aa-rail-candidate.apk" | cut -d ' ' -f1)" = "$aa_hash" ] || { echo android_auto_candidate_hash_mismatch; exit 1; }
+ aa_path=$(pm path com.google.android.projection.gearhead 2>/dev/null | sed -n '1s/^package://p')
+ [ -n "$aa_path" ] && [ "$(sha256sum "$aa_path" | cut -d ' ' -f1)" = "$aa_stock" ] || { echo android_auto_stock_hash_mismatch; exit 1; }
+fi
 mkdir -p "$mod"
 for f in module.prop oneui-control.sh honeyboard-control.sh settings-app-filter-control.sh dialer-control.sh android-auto-rail-control.sh boot-completed.sh service.sh waze-control.sh fit3-plugin-routine-control.sh dns-enforcer.sh immersive-status-policy.sh nemotron-root-actions.sh; do cp "$stage/$f" "$mod/$f.new"; done
 chmod 644 "$mod/module.prop.new"
@@ -28,6 +38,11 @@ if [ -f "$stage/nemotron-waze-aa-candidate.apk" ]; then
  mkdir -p "$backup"
  for f in nemotron-waze-aa-candidate.apk nemotron-waze-aa.manifest waze-control.sh; do [ ! -f "$mod/$f" ] || cp -a "$mod/$f" "$backup/$f"; done
 fi
+if [ -f "$stage/nemotron-aa-rail-candidate.apk" ]; then
+ backup="$store/backup-android-auto-update-$(date +%Y%m%d-%H%M%S)"
+ mkdir -p "$backup"
+ for f in nemotron-aa-rail-candidate.apk nemotron-aa-rail-candidate.apk.manifest android-auto-rail-control.sh; do [ ! -f "$mod/$f" ] || cp -a "$mod/$f" "$backup/$f"; done
+fi
 for f in module.prop oneui-control.sh honeyboard-control.sh settings-app-filter-control.sh dialer-control.sh android-auto-rail-control.sh boot-completed.sh service.sh waze-control.sh fit3-plugin-routine-control.sh dns-enforcer.sh immersive-status-policy.sh nemotron-root-actions.sh; do mv -f "$mod/$f.new" "$mod/$f"; done
 if [ -f "$stage/nemotron-waze-aa-candidate.apk" ]; then
  cp "$stage/nemotron-waze-aa-candidate.apk" "$mod/nemotron-waze-aa-candidate.apk.new"
@@ -35,5 +50,12 @@ if [ -f "$stage/nemotron-waze-aa-candidate.apk" ]; then
  chmod 0644 "$mod/nemotron-waze-aa-candidate.apk.new" "$mod/nemotron-waze-aa.manifest.new"
  mv -f "$mod/nemotron-waze-aa-candidate.apk.new" "$mod/nemotron-waze-aa-candidate.apk"
  mv -f "$mod/nemotron-waze-aa.manifest.new" "$mod/nemotron-waze-aa.manifest"
+fi
+if [ -f "$stage/nemotron-aa-rail-candidate.apk" ]; then
+ cp "$stage/nemotron-aa-rail-candidate.apk" "$mod/nemotron-aa-rail-candidate.apk.new"
+ cp "$stage/nemotron-aa-rail-candidate.apk.manifest" "$mod/nemotron-aa-rail-candidate.apk.manifest.new"
+ chmod 0644 "$mod/nemotron-aa-rail-candidate.apk.new" "$mod/nemotron-aa-rail-candidate.apk.manifest.new"
+ mv -f "$mod/nemotron-aa-rail-candidate.apk.new" "$mod/nemotron-aa-rail-candidate.apk"
+ mv -f "$mod/nemotron-aa-rail-candidate.apk.manifest.new" "$mod/nemotron-aa-rail-candidate.apk.manifest"
 fi
 echo installed_no_reboot

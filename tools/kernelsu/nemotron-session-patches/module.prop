@@ -1,6 +1,6 @@
 id=nemotron-session-patches
 name=Nemotron Session Patches
-version=1.11.4
-versionCode=27
+version=1.11.5
+versionCode=28
 author=Nemotron
 description=Boot-persistent root patches and system-action backends for Nemotron; no system overlay.
