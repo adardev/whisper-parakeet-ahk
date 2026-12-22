@@ -43,6 +43,7 @@ public final class Entry implements IXposedHookLoadPackage {
         installFeature("settings storage",() -> FeatureSettings.initialize(context));
         installFeature("retention metadata",() -> RetainedItems.initialize(context));
         installFeature("native navigation",() -> NativePages.install(loader));
+        installFeature("native unread badges",() -> NativeBadges.install(loader));
         installFeature("Updates ads",() -> UpdatesAds.install(loader));
         installFeature("deleted messages",() -> RetainedItems.installMessages(loader));
         installFeature("deleted statuses",() -> RetainedItems.installStatuses(loader));

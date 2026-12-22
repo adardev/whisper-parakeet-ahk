@@ -125,7 +125,6 @@ final class NativePages {
             @Override protected void afterHookedMethod(MethodHookParam p) {
                 if (!enabled || role(p.thisObject) == 0) return;
                 View root = (View)p.args[0];
-                FloatingBar.registerConversationPage(root,role(p.thisObject));
                 HomeChrome.prepareConversationList(root);
                 Object page = p.thisObject;
                 root.post(() -> {

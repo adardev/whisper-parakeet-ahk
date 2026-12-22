@@ -6,7 +6,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
-import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.view.Gravity;
 import android.graphics.Typeface;
@@ -34,10 +33,7 @@ final class FloatingBar {
     private static final WeakHashMap<View,Float> desiredFabY = new WeakHashMap<>();
     private static final WeakHashMap<View,View[]> navTargets = new WeakHashMap<>();
     private static final WeakHashMap<Activity,Integer> pressedTab = new WeakHashMap<>();
-    private static final WeakHashMap<View,TextView> chatBadges = new WeakHashMap<>();
-    private static final WeakHashMap<View, TextView> groupBadges = new WeakHashMap<>();
     private static final WeakHashMap<View, TextView> sectionTitles = new WeakHashMap<>();
-    private static final WeakHashMap<View,Integer> conversationPageRoles = new WeakHashMap<>();
     private static int dp(Activity a, int value) { return Math.round(value * a.getResources().getDisplayMetrics().density); }
     static void install(Activity a, View root) {
         int id = a.getResources().getIdentifier("bottom_nav", "id", a.getPackageName());
@@ -57,7 +53,6 @@ final class FloatingBar {
         }
         if (chats == null || groups == null || updates == null || you == null) return;
         if (calls != null && calls.getVisibility()!=View.GONE) calls.setVisibility(View.GONE);
-        hideNativeBadge(chats);
         rename(groups);
         installGroupIcon(a,groups);
         if (!"Groups".contentEquals(groups.getContentDescription() == null ? "" : groups.getContentDescription())) groups.setContentDescription("Groups");
@@ -65,8 +60,6 @@ final class FloatingBar {
         setSectionTitle(root, selected == NativePages.GROUPS ? "Groups" : "WhatsApp");
         GroupSearch.bindToolbar(a, root);
         HomeChrome.apply(root,selected);
-        updateChatBadge(a, root, chats);
-        updateGroupBadge(a, root, groups);
         alignUpdatesBadge(a,updates);
 
         int dividerId = a.getResources().getIdentifier("bottom_nav_divider", "id", a.getPackageName());
@@ -541,120 +534,5 @@ final class FloatingBar {
             }
         }
 
-    }
-    private static void updateGroupBadge(Activity a, View root, View groups) {
-        TextView badge = groupBadges.get(groups);
-        if (badge == null) {
-            View icon = groups.findViewById(a.getResources().getIdentifier("navigation_bar_item_icon_container", "id", a.getPackageName()));
-            if (!(icon instanceof FrameLayout)) return;
-            badge = new TextView(a); badge.setGravity(Gravity.CENTER); badge.setTextColor(Color.BLACK); badge.setTextSize(11); badge.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            badge.setMinWidth(dp(a,18)); badge.setMinHeight(dp(a,18)); badge.setPadding(dp(a,4),0,dp(a,4),0);
-            GradientDrawable shape = new GradientDrawable(); shape.setShape(GradientDrawable.OVAL); shape.setColor(0xff25d366); badge.setBackground(shape); badge.setElevation(dp(a,3));
-            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(a,18), Gravity.TOP | Gravity.END);
-            ((FrameLayout)icon).addView(badge, bp); badge.setVisibility(View.GONE); groupBadges.put(groups, badge);
-        }
-        {
-            int id = a.getResources().getIdentifier("conversations_row_message_count", "id", a.getPackageName());
-            final int[] unreadRows = {0};
-            View list = conversationList(root,NativePages.GROUPS);
-            if (list==null) return;
-            countUnreadRows(list,id,unreadRows);
-            if (unreadRows[0] == 0) { if (badge.getVisibility()!=View.GONE) badge.setVisibility(View.GONE); }
-            else { String count = unreadRows[0] > 99 ? "99+" : String.valueOf(unreadRows[0]); if (!count.contentEquals(badge.getText())) badge.setText(count); if (badge.getVisibility() != View.VISIBLE) badge.setVisibility(View.VISIBLE); }
-        }
-    }
-    private static void updateChatBadge(Activity a, View root, View chats) {
-        TextView badge=chatBadges.get(chats);
-        if (badge==null) {
-            View icon=chats.findViewById(a.getResources().getIdentifier("navigation_bar_item_icon_container","id",a.getPackageName()));
-            if (!(icon instanceof FrameLayout)) return;
-            badge=new TextView(a); badge.setGravity(Gravity.CENTER); badge.setTextColor(Color.BLACK); badge.setTextSize(11); badge.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-            badge.setMinWidth(dp(a,18)); badge.setMinHeight(dp(a,18)); badge.setPadding(dp(a,4),0,dp(a,4),0);
-            GradientDrawable shape=new GradientDrawable(); shape.setShape(GradientDrawable.OVAL); shape.setColor(0xff25d366); badge.setBackground(shape); badge.setElevation(dp(a,3));
-            ((FrameLayout)icon).addView(badge,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,dp(a,18),Gravity.TOP|Gravity.END));
-            badge.setVisibility(View.GONE); chatBadges.put(chats,badge);
-        }
-        int rowId = a.getResources().getIdentifier("conversations_row_message_count", "id", a.getPackageName());
-        View list = conversationList(root,NativePages.CHATS);
-        if (list==null) return;
-        final int[] unreadRows = {0};
-        countUnreadRows(list,rowId,unreadRows);
-        if (unreadRows[0] == 0) {
-            if (badge.getVisibility() != View.GONE) badge.setVisibility(View.GONE);
-            return;
-        }
-        if (badge instanceof TextView) {
-            String count = unreadRows[0] > 99 ? "99+" : String.valueOf(unreadRows[0]);
-            if (!count.contentEquals(((TextView)badge).getText())) ((TextView)badge).setText(count);
-        }
-        if (badge.getVisibility() != View.VISIBLE) badge.setVisibility(View.VISIBLE);
-    }
-    private static void countUnreadRows(View view, int id, int[] count) {
-        if (view.getId() == id && view.getVisibility() == View.VISIBLE) {
-            CharSequence d = view.getContentDescription();
-            if (d != null && d.length() > 0) count[0]++;
-        }
-        if (view instanceof ViewGroup) for (int i=0;i<((ViewGroup)view).getChildCount();i++) countUnreadRows(((ViewGroup)view).getChildAt(i), id, count);
-    }
-    static void registerConversationPage(View page,int role) {
-        conversationPageRoles.put(page,role);
-    }
-    private static View conversationList(View root,int role) {
-        for (java.util.Map.Entry<View,Integer> entry:conversationPageRoles.entrySet()) {
-            View page=entry.getKey();
-            if (page==null || entry.getValue()!=role || !page.isAttachedToWindow() || page.getRootView()!=root.getRootView()) continue;
-            View list=page.findViewById(android.R.id.list);
-            if (list instanceof ViewGroup && ((ViewGroup)list).getChildCount()>0) return list;
-        }
-        return null;
-    }
-    private static final java.util.Map<Class<?>, java.util.List<java.lang.reflect.Method>> badgeMethods = new java.util.HashMap<>();
-    private static final java.util.Map<Class<?>, java.util.List<java.lang.reflect.Field>> badgeFields = new java.util.HashMap<>();
-    private static void hideNativeBadge(View item) {
-        boolean changed=false;
-        Class<?> itemClass=item.getClass();
-        java.util.List<java.lang.reflect.Method> methods=badgeMethods.get(itemClass);
-        java.util.List<java.lang.reflect.Field> fields=badgeFields.get(itemClass);
-        if (methods==null || fields==null) {
-            methods=new java.util.ArrayList<>();
-            fields=new java.util.ArrayList<>();
-            for (Class<?> type=itemClass;type!=null;type=type.getSuperclass()) {
-                for (java.lang.reflect.Method method:type.getDeclaredMethods()) {
-                    if (method.getName().equals("getBadge") && method.getParameterCount()==0) {
-                        try { method.setAccessible(true); methods.add(method); } catch (RuntimeException ignored) { }
-                    }
-                }
-                for (java.lang.reflect.Field field:type.getDeclaredFields()) {
-                    if (field.getName().toLowerCase(java.util.Locale.ROOT).contains("badge")) {
-                        try { field.setAccessible(true); fields.add(field); } catch (RuntimeException ignored) { }
-                    }
-                }
-            }
-            badgeMethods.put(itemClass,methods);
-            badgeFields.put(itemClass,fields);
-        }
-        for (java.lang.reflect.Method method:methods) {
-            try {
-                Object badge=method.invoke(item);
-                if (badge==null) continue;
-                hideBadgeDrawable(badge);
-                try { XposedHelpers.callMethod(item,"removeBadge"); } catch (Throwable ignored) { }
-                changed=true;
-            } catch (Throwable ignored) { }
-        }
-        for (java.lang.reflect.Field field:fields) {
-            try {
-                Object badge=field.get(item);
-                if (badge==null) continue;
-                hideBadgeDrawable(badge);
-                try { field.set(item,null); } catch (Throwable ignored) { }
-                changed=true;
-            } catch (Throwable ignored) { }
-        }
-        if (changed) item.invalidate();
-    }
-    private static void hideBadgeDrawable(Object badge) {
-        try { XposedHelpers.callMethod(badge,"setVisible",false,false); }
-        catch (Throwable ignored) { try { XposedHelpers.callMethod(badge,"setVisible",false); } catch (Throwable ignoredAgain) { } }
     }
 }
