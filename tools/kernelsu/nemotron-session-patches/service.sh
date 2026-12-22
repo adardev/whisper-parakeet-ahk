@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # KernelSU late_start hook. Mount only the verified Waze Android Auto patch;
-# the main boot-completed hook remains independently managed.
+# KernelSU runs the module's boot-completed.sh at the native boot-completed stage.
 MODDIR=${0%/*}
 STORE=/data/adb/nemotron-session-patches
 LOG=/data/local/tmp/nemotron-session-patches.log

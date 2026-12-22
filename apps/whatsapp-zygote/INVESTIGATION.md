@@ -1,6 +1,6 @@
 # WhatsApp Zygote module
 
-This standalone LSPosed module is scoped to the stock `com.whatsapp` process. The supported build is WhatsApp `2.26.49.97`. The original APK stays installed, and the source and build contain no account or conversation data. Internal classes and IDs are version-specific.
+This standalone LSPosed module is scoped to the stock `com.whatsapp` process. The current device build, WhatsApp `2.26.49.97`, was verified against the installed module. The original APK stays installed, and the source and build contain no account or conversation data. Hooks are attempted independently instead of being globally disabled by a version-name check; WhatsApp's obfuscated classes and IDs can still change between releases, so each hook group logs when its entry points are unavailable.
 
 ## Native pages
 

@@ -9,8 +9,13 @@ $stock = [IO.Compression.ZipFile]::OpenRead($StockApk)
 try {
     $rebuilt = [IO.Compression.ZipFile]::OpenRead($RebuiltApk)
     try {
-        $dex = $rebuilt.GetEntry('classes5.dex')
-        if ($null -eq $dex) { throw 'Rebuilt APK has no classes5.dex.' }
+        $dexNames = @('classes5.dex', 'classes7.dex')
+        $dexes = @{}
+        foreach ($dexName in $dexNames) {
+            $dex = $rebuilt.GetEntry($dexName)
+            if ($null -ne $dex) { $dexes[$dexName] = $dex }
+        }
+        if ($dexes.Count -eq 0) { throw 'Rebuilt APK has no modified Waze dex files.' }
         $output = [IO.Compression.ZipFile]::Open($UnsignedApk, [IO.Compression.ZipArchiveMode]::Create)
         try {
             foreach ($entry in $stock.Entries) {
@@ -21,7 +26,7 @@ try {
                     [IO.Compression.CompressionLevel]::Fastest
                 }
                 $target = $output.CreateEntry($entry.FullName, $compression)
-                $source = if ($entry.FullName -ceq 'classes5.dex') { $dex } else { $entry }
+                $source = if ($dexes.ContainsKey($entry.FullName)) { $dexes[$entry.FullName] } else { $entry }
                 $reader = $source.Open()
                 try {
                     $writer = $target.Open()

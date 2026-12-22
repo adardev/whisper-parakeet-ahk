@@ -434,3 +434,29 @@ not stopped while Android Auto was connected; that already-running process
 keeps its loaded stock code until Waze is restarted safely. The next new Waze
 process will inherit the v7 mount, and the KernelSU `service.sh` will recreate
 the mount on future boots. No phone reboot was performed.
+
+### Current A54 recovery and structural Waze builder (21 Dec 2026)
+
+This section supersedes the older version-pinned Waze candidate notes above.
+The installed Waze base was 5.30.0.0 (`7c72ea9b…`); the current patch was
+built from that APK and is mounted in Zygote (`bcd06705…`). The patched APK
+keeps Waze's pan listener and map controls, removes Home/Work, Saved Places,
+and Settings from the car toolbar, and keeps Search. The live KernelSU
+controller reads a sidecar manifest containing the exact stock and candidate
+SHA-256 values. It does not select a patch by Waze version name or code.
+
+`build-waze-aa-structural.ps1` locates the ActionStrip builder by its callback
+strings and locates the map screen by its template and listener calls. It
+rebuilds all modified dex files and writes the matching manifest beside the
+APK. The module update builder requires that APK/manifest pair and the phone
+installer preserves the previous pair before replacing it. The builder fails
+closed if an update changes the relevant code structure; that update then
+needs a newly inspected candidate before it can be mounted. The current
+candidate is applied to newly forked Waze processes and is configured for
+KernelSU startup; a reboot was not performed during this recovery.
+
+The phone's Google Maps crash was traced to microG GServices opening a
+version-4 `gservices.db` with version-3 code. The original database and
+journal were preserved under `/data/adb/nemotron-session-patches/backup-recovery-20261221/maps-gservices/`;
+microG recreated a version-3 database, SQLite integrity check passed, Maps
+remained running, and no further downgrade errors were observed.

@@ -3,9 +3,9 @@ param(
     [Parameter(Mandatory = $true)][string]$SettingsCandidateApk,
     [Parameter(Mandatory = $true)][string]$DialerCandidateApk,
     [string]$AndroidAutoCandidateApk = (Join-Path $PSScriptRoot '..\..\..\artifacts\android-auto-rail\android-auto-18.1.164344-rail-1dp.apk'),
-    [string]$OutputZip = (Join-Path $env:TEMP 'nemotron-session-patches-v1.11.3.zip'),
+    [string]$OutputZip = (Join-Path $env:TEMP 'nemotron-session-patches-v1.11.4.zip'),
     [string]$CoreApk,
-    [string]$WazeCandidateApk,
+    [Parameter(Mandatory = $true)][string]$WazeCandidateApk,
     [string]$SystemUiCandidateApk,
     [string]$KeyboardCandidateApk,
     [string]$Aapt2 = 'aapt2'
@@ -19,7 +19,7 @@ if ($CoreApk) {
         throw 'CoreApk must be a com.nemotron.core APK.'
     }
 }
-$expected = '3021a6e55ced80be2e7e5c2e06af945aca811a4094df5f4e0d9550a5d56e76c1'
+$expected = '595f07cc6d48a5c2bfeb600d30c9ca1c3edb949c6ffb8fc4d083981034d8771b'
 $actual = (Get-FileHash -LiteralPath $CandidateApk -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected) { throw "Candidate hash mismatch: $actual" }
 $settingsExpected = '61274055d41821998cb6e1a840d7d31a63bf6290a7e842bdd532c98d0a9c3f12'
@@ -59,8 +59,8 @@ try {
         $managedProp = @(
             'id=nemotron-session-patches'
             'name=Nemotron'
-            'version=1.11.3'
-            'versionCode=26'
+            'version=1.11.4'
+            'versionCode=27'
             'author=Nemotron'
             'description=Nemotron Core, system automation and boot patches managed by KernelSU.'
         )
@@ -81,17 +81,19 @@ try {
         Copy-Item -LiteralPath $entry.Path -Destination (Join-Path $stage $entry.Name)
     }
     if ($WazeCandidateApk) {
-        $badging = & $Aapt2 dump badging $WazeCandidateApk
-        if ($LASTEXITCODE -ne 0 -or -not ($badging -match "^package: name='com\.waze' versionCode='1030754' versionName='5\.28\.5\.0'")) {
-            throw 'WazeCandidateApk must be the patched Waze 5.28.5.0 APK.'
+        $manifestInput = "$WazeCandidateApk.manifest"
+        if (-not (Test-Path -LiteralPath $manifestInput)) { throw 'WazeCandidateApk.manifest is required and must describe the exact stock base APK used by the structural builder.' }
+        $manifest = Get-Content -LiteralPath $manifestInput -Raw
+        if ($manifest -notmatch '(?m)^stock_sha256=([0-9a-f]{64})\s*$' -or $manifest -notmatch '(?m)^candidate_sha256=([0-9a-f]{64})\s*$') {
+            throw 'Waze candidate manifest is malformed.'
         }
-        $payload = Join-Path $stage 'nemotron-waze-aa-5.28.5.0.apk'
+        $manifestStockHash = [regex]::Match($manifest, '(?m)^stock_sha256=([0-9a-f]{64})\s*$').Groups[1].Value
+        $manifestCandidateHash = [regex]::Match($manifest, '(?m)^candidate_sha256=([0-9a-f]{64})\s*$').Groups[1].Value
+        $actualCandidateHash = (Get-FileHash -LiteralPath $WazeCandidateApk -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actualCandidateHash -ne $manifestCandidateHash) { throw 'Waze candidate APK does not match its manifest.' }
+        $payload = Join-Path $stage 'nemotron-waze-aa-candidate.apk'
         Copy-Item -LiteralPath $WazeCandidateApk -Destination $payload
-        $wazeHash = (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($wazeHash -eq '1f750512e91edc28e0eccd9ee939068369aa9e397298296c7bc05687856ac094') {
-            throw 'WazeCandidateApk is the original APK. Use the output from the toolbar patch builder.'
-        }
-        [IO.File]::WriteAllText((Join-Path $stage 'nemotron-waze-aa-5.28.5.0.sha256'), "$wazeHash`n")
+        Copy-Item -LiteralPath $manifestInput -Destination (Join-Path $stage 'nemotron-waze-aa.manifest')
     }
     $null = [System.Reflection.Assembly]::LoadWithPartialName('System.IO.Compression.FileSystem')
     [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $pendingZip, [System.IO.Compression.CompressionLevel]::NoCompression, $false)

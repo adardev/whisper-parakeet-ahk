@@ -14,7 +14,7 @@ import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 public final class Entry implements IXposedHookLoadPackage {
-    private static volatile boolean supportedBuild;
+    private static volatile boolean hooksEnabled;
     private static int[] blockedAiIds,secondaryFabIds,aiGlyphIds;
     private static int pagerId;
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
@@ -31,9 +31,11 @@ public final class Entry implements IXposedHookLoadPackage {
     private static synchronized void initialize(Context context,ClassLoader loader) {
         if (attempted) return;
         attempted = true;
-        try { supportedBuild = "2.26.49.97".equals(context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName); }
-        catch (Throwable ignored) { supportedBuild = false; }
-        if (!supportedBuild) { de.robv.android.xposed.XposedBridge.log("Nemotron: unsupported WhatsApp build; hooks skipped"); return; }
+        String version="unknown";
+        try { version=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName; }
+        catch (Throwable ignored) { }
+        hooksEnabled=true;
+        de.robv.android.xposed.XposedBridge.log("Nemotron: WhatsApp "+version+" detected; resolving hook entry points independently");
         aiGlyphIds=ids(context,"meta_ai_fab_prebuilt_logo","muse_fab_prebuilt_avatar","muse_fab_avatar_photo","muse_fab_avatar_video_stub");
         blockedAiIds=ids(context,"fab_third","extended_mini_fab","meta_ai_fab_prebuilt_logo","muse_fab_prebuilt_avatar","muse_fab_avatar_photo","muse_fab_avatar_video_stub");
         secondaryFabIds=ids(context,"fab_second","extended_fab_second","fab_top_accessory");
@@ -56,66 +58,66 @@ public final class Entry implements IXposedHookLoadPackage {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View view = (View) param.thisObject;
                 try {
-                    if (supportedBuild && unwantedAiControl(view)) param.args[0] = View.GONE;
+                    if (hooksEnabled && unwantedAiControl(view)) param.args[0] = View.GONE;
                 } catch (RuntimeException ignored) { }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (supportedBuild) suppressAiControl((View)p.thisObject);
+                if (hooksEnabled) suppressAiControl((View)p.thisObject);
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (supportedBuild) suppressAiControl((View)p.thisObject);
+                if (hooksEnabled) suppressAiControl((View)p.thisObject);
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setContentDescription",CharSequence.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (supportedBuild) suppressAiControl((View)p.thisObject);
+                if (hooksEnabled) suppressAiControl((View)p.thisObject);
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setAlpha",float.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 View view=(View)p.thisObject;
-                if (supportedBuild && (FloatingBar.entranceMasked(view) || HomeChrome.listEntranceMasked(view))) p.args[0]=0f;
+                if (hooksEnabled && (FloatingBar.entranceMasked(view) || HomeChrome.listEntranceMasked(view))) p.args[0]=0f;
             }
         });
         XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"alpha",float.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
-                if (supportedBuild && (FloatingBar.entranceMasked(view) || HomeChrome.listEntranceMasked(view))) p.args[0]=0f;
+                if (hooksEnabled && (FloatingBar.entranceMasked(view) || HomeChrome.listEntranceMasked(view))) p.args[0]=0f;
             }
         });
         XposedHelpers.findAndHookMethod(ViewGroup.class,"drawChild",android.graphics.Canvas.class,View.class,long.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (supportedBuild && unwantedAiControl((View)p.args[1])) p.setResult(false);
+                if (hooksEnabled && unwantedAiControl((View)p.args[1])) p.setResult(false);
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageMatrix",android.graphics.Matrix.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (!supportedBuild) return;
+                if (!hooksEnabled) return;
                 android.graphics.Matrix matrix=FloatingBar.fabIconMatrix((View)p.thisObject);
                 if (matrix!=null) p.args[0]=matrix;
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setScaleType",android.widget.ImageView.ScaleType.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (supportedBuild && FloatingBar.fabScale((View)p.thisObject)!=null) p.args[0]=android.widget.ImageView.ScaleType.MATRIX;
+                if (hooksEnabled && FloatingBar.fabScale((View)p.thisObject)!=null) p.args[0]=android.widget.ImageView.ScaleType.MATRIX;
             }
         });
         for (String axis : new String[]{"setScaleX","setScaleY"}) {
             XposedHelpers.findAndHookMethod(View.class,axis,float.class,new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     Float scale = FloatingBar.fabScale((View)p.thisObject);
-                    if (supportedBuild && scale != null) p.args[0] = scale;
+                    if (hooksEnabled && scale != null) p.args[0] = scale;
                 }
             });
         }
         for (String axis : new String[]{"scaleX","scaleY"}) {
             XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,axis,float.class,new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    if (!supportedBuild) return;
+                    if (!hooksEnabled) return;
                     View view = (View)XposedHelpers.getObjectField(p.thisObject,"mView");
                     Float scale = FloatingBar.fabScale(view);
                     if (scale != null) p.args[0] = scale;
@@ -126,39 +128,39 @@ public final class Entry implements IXposedHookLoadPackage {
             XposedHelpers.findAndHookMethod(View.class,"setTranslation"+axis,float.class,new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     Float position=FloatingBar.fabTranslation((View)p.thisObject,axis);
-                    if (supportedBuild && position!=null) p.args[0]=position;
+                    if (hooksEnabled && position!=null) p.args[0]=position;
                 }
             });
             XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"translation"+axis,float.class,new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
                     Float position=FloatingBar.fabTranslation(view,axis);
-                    if (supportedBuild && position!=null) p.args[0]=position;
+                    if (hooksEnabled && position!=null) p.args[0]=position;
                 }
             });
             XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"translation"+axis+"By",float.class,new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
-                    if (supportedBuild && FloatingBar.fabTranslation(view,axis)!=null) p.args[0]=0f;
+                if (hooksEnabled && FloatingBar.fabTranslation(view,axis)!=null) p.args[0]=0f;
                 }
             });
         }
         XposedHelpers.findAndHookMethod(View.class,"performClick",new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (supportedBuild) FloatingBar.pinFab((View)p.thisObject);
+                if (hooksEnabled) FloatingBar.pinFab((View)p.thisObject);
             }
         });
         XposedHelpers.findAndHookMethod(Activity.class,"dispatchTouchEvent",android.view.MotionEvent.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 Activity activity = (Activity)p.thisObject;
-                if (supportedBuild && NativePages.enabled && "com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName()) && FloatingBar.navTouch(activity,(android.view.MotionEvent)p.args[0])) p.setResult(true);
+                if (hooksEnabled && NativePages.enabled && "com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName()) && FloatingBar.navTouch(activity,(android.view.MotionEvent)p.args[0])) p.setResult(true);
             }
         });
         XposedHelpers.findAndHookMethod(Activity.class, "onResume", new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 Activity activity = (Activity) param.thisObject;
                 if (!"com.whatsapp".equals(activity.getPackageName())) return;
-                if (!supportedBuild) return;
+                if (!hooksEnabled) return;
                 applyAmoled(activity);
                 ConversationChrome.bind(activity);
                 if (!NativePages.enabled || !"com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName())) return;
