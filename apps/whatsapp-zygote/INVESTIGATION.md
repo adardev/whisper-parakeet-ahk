@@ -151,3 +151,8 @@ Removed the global hue-range replacement that turned unrelated blue or bluish co
 ### Version 0.34: softer outgoing green (2026-12-22)
 
 Outgoing bubbles use #1DAB59, a slightly darker version of the prior #21C063. The installed module was rebuilt and WhatsApp restarted on the target device.
+
+
+### Version 0.35: consistent Home section titles (2026-12-22)
+
+Groups and Updates use a bold sans-serif heading to match the weight of the native WhatsApp logo in the floating Home header. Installed and visually checked both section headings on the target Galaxy A54.

@@ -525,7 +525,7 @@ final class FloatingBar {
                 if (logo instanceof android.widget.ImageView) ((android.widget.ImageView)logo).clearColorFilter();
                 if (label == null) {
                     label = new TextView(view.getContext()); label.setTextSize(22); label.setTextColor(Color.WHITE);
-                    label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); label.setGravity(Gravity.CENTER_VERTICAL);
+                    label.setTypeface(Typeface.create("sans-serif", Typeface.BOLD)); label.setGravity(Gravity.CENTER_VERTICAL);
                     ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
                     parent.addView(label, lp); sectionTitles.put(logo, label);
                 }

@@ -116,6 +116,14 @@ final class HomeChrome {
         }
         XposedHelpers.setAdditionalInstanceField(root,ROOT_STATE,chrome);
         chrome.apply();
+        if (page==NativePages.GROUPS || page==NativePages.UPDATES) {
+            View heading=title(toolbar,chrome.actions);
+            if (heading instanceof TextView) {
+                TextView label=(TextView)heading;
+                android.graphics.Typeface bold=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD);
+                if (!bold.equals(label.getTypeface())) label.setTypeface(bold);
+            }
+        }
         extendConversationLists(root);
         View updates=find(root,"updates_list");
         if (updates instanceof ViewGroup && ((ViewGroup)updates).getClipToPadding()) ((ViewGroup)updates).setClipToPadding(false);
