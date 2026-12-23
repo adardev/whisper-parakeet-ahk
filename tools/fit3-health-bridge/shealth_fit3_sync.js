@@ -220,11 +220,17 @@ function hookSetTargetWeightEditor() {
             const exercise = activity.c.value.getAdapter().J(Number(String(position)));
             const customId = sanitize(exercise.getCustomId());
             if (routineId && customId) {
-              const routineWeights = prefs.edit().putInt('routine:' + routineId + ':' + customId + ':' + type, tenths);
+              const routineKey = 'routine:' + routineId + ':' + customId + ':' + type;
+              const sharedKey = 'exercise:' + customId + ':weight';
+              const editedAt = Date.now();
+              const routineWeights = prefs.edit().putInt(routineKey, tenths)
+                .putInt(sharedKey, tenths).putLong(sharedKey + ':updated_at', editedAt);
               const exerciseType = Number(String(exercise.getExercise_type() || 0));
               if (exerciseType && exerciseType !== type)
                 routineWeights.putInt('routine:' + routineId + ':' + customId + ':' + exerciseType, tenths);
               routineWeights.apply();
+              activity.getSharedPreferences('fit3_completed_weight_sync', 0).edit()
+                .putLong('edit:' + routineKey, editedAt).apply();
             }
           } catch (_) {}
           if (goal) {
@@ -832,6 +838,7 @@ function syncCompletedWatchWeights() {
       return;
     }
     const latest = Object.create(null);
+    const latestShared = Object.create(null);
     for (let i = 0; i < result.events.length; i++) {
       const event = result.events[i];
       if (event.kind !== 'R' || event.skipped) continue;
@@ -841,17 +848,35 @@ function syncCompletedWatchWeights() {
         ? 'routine:' + result.routineId + ':' + event.customId + ':' + event.exerciseType
         : 'exercise_type:' + event.exerciseType;
       latest[key] = tenths;
+      if (event.customId) latestShared[event.customId] = { weight: tenths, sourceKey: key };
     }
     const prefs = context.getSharedPreferences('fit3_planned_exercise_weights', 0);
     const edit = prefs.edit();
     const keys = Object.keys(latest);
-    let changed = 0;
+    let changed = 0, dirty = false;
     for (let i = 0; i < keys.length; i++) {
       if (Number(String(state.getLong('edit:' + keys[i], 0))) > result.endTimeMs) continue;
       edit.putInt(keys[i], latest[keys[i]]);
       changed++;
+      dirty = true;
     }
-    if (changed && !edit.commit()) throw new Error('No se pudieron guardar los últimos pesos');
+    for (const customId in latestShared) {
+      const mark = latestShared[customId];
+      const sharedKey = 'exercise:' + customId + ':weight';
+      const updatedAtKey = sharedKey + ':updated_at';
+      if (Number(String(state.getLong('edit:' + mark.sourceKey, 0))) > result.endTimeMs ||
+          Number(String(prefs.getLong(updatedAtKey, 0))) > result.endTimeMs) continue;
+      if (Number(String(prefs.getInt(sharedKey, -1))) !== mark.weight) {
+        edit.putInt(sharedKey, mark.weight);
+        changed++;
+        dirty = true;
+      }
+      if (Number(String(prefs.getLong(updatedAtKey, 0))) !== result.endTimeMs) {
+        edit.putLong(updatedAtKey, result.endTimeMs);
+        dirty = true;
+      }
+    }
+    if (dirty && !edit.commit()) throw new Error('No se pudieron guardar los últimos pesos');
     if (lastPhoneWeights) for (let i = 0; i < keys.length; i++) {
       if (Number(String(state.getLong('edit:' + keys[i], 0))) <= result.endTimeMs)
         lastPhoneWeights[keys[i]] = String(latest[keys[i]]);
@@ -1011,7 +1036,10 @@ function serializeRoutine(info, routineId, Exercise, context, customExerciseName
         // Health's current target input writes the built-in movement key.
         // Use the same precedence as the visible Health routine rows so a
         // previously imported band value cannot override a newer phone edit.
-        if (!customId && preferences.contains('exercise_type:' + String(exerciseType)))
+        const sharedExerciseWeightKey = customId ? 'exercise:' + customId + ':weight' : '';
+        if (sharedExerciseWeightKey && preferences.contains(sharedExerciseWeightKey))
+          plannedWeight = preferences.getInt(sharedExerciseWeightKey, -1);
+        else if (!customId && preferences.contains('exercise_type:' + String(exerciseType)))
           plannedWeight = preferences.getInt('exercise_type:' + String(exerciseType), -1);
         else if (preferences.contains(routineWeightKey)) plannedWeight = preferences.getInt(routineWeightKey, -1);
         else if (preferences.contains(routineExerciseWeightKey)) plannedWeight = preferences.getInt(routineExerciseWeightKey, -1);
@@ -1174,18 +1202,25 @@ function watchFit3Connection() {
         const snapshot = bytesToString(bytes);
         if (snapshot === lastWatchWeightSnapshot) return;
         const lines = snapshot.split(/\r?\n/);
-        if (lines[0] !== 'F3W1') throw new Error('Versión F3W1 de pesos Fit3 no válida');
+        if (lines[0] !== 'F3W1' && lines[0] !== 'F3W2' && lines[0] !== 'F3W3') throw new Error('Versión F3W de pesos Fit3 no válida');
+        const hasBaseline = lines[0] !== 'F3W1';
+        const hasReps = lines[0] === 'F3W3';
         const weights = [];
         for (let i = 1; i < lines.length; i++) {
           if (!lines[i]) continue;
           const fields = lines[i].split('\t');
-          if (fields.length !== 4 || !fields[0] || !/^\d+$/.test(fields[2]) || !/^\d+$/.test(fields[3]))
+          const expectedFields = 4 + (hasBaseline ? 1 : 0) + (hasReps ? 1 : 0);
+          if (fields.length !== expectedFields || !fields[0] || !/^\d+$/.test(fields[2]) || !/^\d+$/.test(fields[3]) ||
+              (hasBaseline && (!/^\d+$/.test(fields[4]) || Number(fields[4]) > 65536)) ||
+              (hasReps && !/^\d+$/.test(fields[5])))
             throw new Error('Fila de peso Fit3 inválida');
           const exerciseType = Number(fields[2]), tenths = Number(fields[3]);
+          const reps = hasReps ? Number(fields[5]) : 0;
           if (!Number.isInteger(exerciseType) || exerciseType < 0 || exerciseType > 9999999 ||
-              !Number.isInteger(tenths) || tenths < 0 || tenths > 65535 || /[\r\n\t]/.test(fields[0] + fields[1]))
+              !Number.isInteger(tenths) || tenths < 0 || tenths > 65535 || !Number.isInteger(reps) || reps < 0 || reps > 255 ||
+              /[\r\n\t]/.test(fields[0] + fields[1]))
             throw new Error('Valor de peso Fit3 fuera de rango');
-          weights.push({ routineId: fields[0], customId: fields[1], exerciseType: exerciseType, tenths: tenths });
+          weights.push({ routineId: fields[0], customId: fields[1], exerciseType: exerciseType, tenths: tenths, reps: reps });
         }
         const app = JV.use('android.app.ActivityThread').currentApplication();
         const prefs = app.getApplicationContext().getSharedPreferences('fit3_planned_exercise_weights', 0);
