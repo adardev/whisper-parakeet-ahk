@@ -91,6 +91,16 @@ No se flasheó firmware. Cualquier cambio queda pendiente de preservar una ruta
 de recuperación de root/parches y de autorización explícita, porque elevar la
 revisión de bootloader no es reversible a la versión J instalada.
 
+Para probar primero una reparación del sistema sin cambiar Android 16, TPA
+también tiene `A546EXXSNFZJ3` (One UI 8.5, parche 2026-10-05, bootloader N/23),
+con archivos publicados desde Samsung Cloud Server. Es el candidato de menor
+salto de versión: actualiza los componentes de sistema que incluyen
+`libstagefright`, pero **no hay evidencia pública de que corrija este SIGSEGV**.
+También eleva el anti-rollback de J a N y el root actual depende de DFRoot +
+KernelSU LKM con bootloader bloqueado. No se puede garantizar que DFRoot vuelva
+a cargar el root ni que los parches montados se reactiven después del upgrade.
+Detalles del build exacto: [TPA A546EXXSNFZJ3 en SamFW](https://samfw.com/firmware/SM-A546E/TPA/A546EXXSNFZJ3) y [registro de actualización Samsung](https://doc.samsungmobile.com/SM-A546E/026385230317/eng.html).
+
 ## Recuperación del candidato y opciones del tile — 14 de noviembre de 2026
 
 Android limpiaba `/data/local/tmp`, donde el controlador esperaba encontrar el APK parcheado. Nemotron ahora empaqueta el candidato del artefacto versionado, valida su SHA-256, lo extrae a su almacenamiento privado y lo vuelve a copiar al directorio temporal antes de cada activación. El controlador vuelve a validar la huella antes del montaje. La app ocupa unos 35 MB adicionales por llevar este recurso; solo se copia al activar Android Auto.
