@@ -89,7 +89,7 @@ public final class Entry implements IXposedHookLoadPackage {
         installInsetsHook(ViewGroup.class);
         XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; SubscriptionRowFilter.hideIfSubscriptionsRow(view); ActionModeChrome.attached(view); WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; SubscriptionRowFilter.hideIfSubscriptionsRow(view); ActionModeChrome.attached(view); ToolbarCapsuleChrome.attached(view); WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"onDetachedFromWindow",new XC_MethodHook() {
@@ -99,7 +99,7 @@ public final class Entry implements IXposedHookLoadPackage {
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; SubscriptionRowFilter.hideIfSubscriptionsRow(view); ActionModeChrome.attached(view); WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; SubscriptionRowFilter.hideIfSubscriptionsRow(view); ActionModeChrome.attached(view); ToolbarCapsuleChrome.attached(view); WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageDrawable",android.graphics.drawable.Drawable.class,new XC_MethodHook() {
