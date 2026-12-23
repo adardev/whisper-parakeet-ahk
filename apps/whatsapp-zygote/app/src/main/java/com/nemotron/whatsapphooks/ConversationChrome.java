@@ -611,7 +611,7 @@ final class ConversationChrome {
             if (right<=left || toolbar.getHeight()<=inset*2) return;
             bounds.set(left,inset,right,toolbar.getHeight()-inset);
             float radius=bounds.height()/2;
-            canvas.drawRoundRect(bounds,radius,radius,paint);
+            FloatingCapsule.draw(canvas,paint,bounds);
         }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
         @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }

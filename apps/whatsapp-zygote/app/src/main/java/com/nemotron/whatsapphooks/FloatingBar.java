@@ -97,7 +97,7 @@ final class FloatingBar {
             ViewGroup.LayoutParams lp = ordered[i].getLayoutParams();
             menu.removeView(ordered[i]); menu.addView(ordered[i],i,lp);
         }
-        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xff191b1d); bg.setCornerRadius(dp(a,32));
+        GradientDrawable bg = FloatingCapsule.background(a,FloatingCapsule.SURFACE,32);
         nav.setBackground(bg);
         nav.setElevation(dp(a,8));
         nav.setTranslationY(dp(a,24));
