@@ -8,6 +8,7 @@ source=/data/local/tmp/nemotron-aa-rail-candidate.apk
 source_name=nemotron-aa-rail-candidate.apk
 manifest=$MODDIR/nemotron-aa-rail-candidate.apk.manifest
 marker=/data/local/tmp/nemotron-aa-rail.target
+disabled_marker=/data/adb/nemotron-session-patches/android-auto-rail.disabled
 
 zyg=$(pidof zygote64)
 case "$zyg" in ''|*[!0-9]*) echo no_zygote; exit 1;; esac
@@ -33,6 +34,7 @@ ns_hash() { nsenter -t "$zyg" -m -- sha256sum "$1" 2>/dev/null | cut -d ' ' -f 1
 
 case "${1:-}" in
   enable)
+    [ ! -f "$disabled_marker" ] || { echo disabled_for_stability; exit 0; }
     target=$(get_target)
     valid_target "$target" || { echo unsupported_path; exit 1; }
     system_hash=$(file_hash "$target")

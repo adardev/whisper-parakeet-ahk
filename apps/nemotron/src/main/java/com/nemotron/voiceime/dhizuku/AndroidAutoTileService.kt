@@ -30,10 +30,11 @@ class AndroidAutoTileService : AppFreezeTileService() {
                 }
             }, "Nemotron-AA-options-on")
             val patchTask = Thread({
-                // Keep media listener setup after the patch has restarted AA.
-                // The patch remains session-only and version/hash checked.
-                if (!AndroidAutoRailPatch.enable(context)) {
-                    android.util.Log.e(TAG, "No se pudo aplicar el parche de la barra de Android Auto")
+                // Keep the rail APK patch off while the A54's Android 16
+                // MediaCodec path is unstable. Restore stock before starting
+                // Android Auto so its projection encoder can initialize.
+                if (!AndroidAutoRailPatch.disable(context)) {
+                    android.util.Log.e(TAG, "No se pudo restaurar Android Auto original")
                 }
             }, "Nemotron-AA-patch-on")
             optionsTask.start()

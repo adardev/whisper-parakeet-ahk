@@ -21,6 +21,29 @@ desde la nueva base. El estado y hashes
 del arranque se documentan en
 [`session-patches-boot-2026-11-22.md`](session-patches-boot-2026-11-22.md).
 
+## Desactivación de emergencia por crash en A54 — 22 de diciembre de 2026
+
+En el Galaxy A54 con Android 16, los intentos cableados con el candidato
+montado coincidieron con crashes nativos repetidos de `gearhead:car` en
+`EncodingThread`, dentro de `/system/lib64/libstagefright.so` (SIGSEGV, lectura
+de `0x550`). Tras restaurar el APK original y renegociar USB, los procesos
+`gearhead:car`, `:shared`, `:projection`, `:watchdog` y `:provider` permanecieron
+activos durante la observación, sin un nuevo SIGSEGV. Sin embargo,
+`mCarModeEnabled` siguió en `false`, así que todavía no se confirma que la
+pantalla del auto haya completado la proyección. El parche de rail queda
+desactivado en el dispositivo mientras se comprueba el inicio con el APK
+original; el candidato no se considera compatible con este firmware mientras
+persista ese fallo.
+
+El marcador persistente
+`/data/adb/nemotron-session-patches/android-auto-rail.disabled` impide que el
+hook KernelSU, el controlador de root o el tile de Nemotron vuelvan a montar
+el APK candidato. El tile mantiene su función de congelar/descongelar Android
+Auto y de preparar ubicación, Bluetooth, datos y medios, pero deja el APK
+original cargado. Para reactivar el candidato en el futuro, primero hay que
+resolver el crash en una prueba controlada y retirar explícitamente el
+marcador.
+
 ## Recuperación del candidato y opciones del tile — 14 de noviembre de 2026
 
 Android limpiaba `/data/local/tmp`, donde el controlador esperaba encontrar el APK parcheado. Nemotron ahora empaqueta el candidato del artefacto versionado, valida su SHA-256, lo extrae a su almacenamiento privado y lo vuelve a copiar al directorio temporal antes de cada activación. El controlador vuelve a validar la huella antes del montaje. La app ocupa unos 35 MB adicionales por llevar este recurso; solo se copia al activar Android Auto.

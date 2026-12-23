@@ -90,7 +90,10 @@ dialer=nemotron-samsung-dialer-fullscreen.apk
 if prepare "$dialer" f90284b44047fb60817cb2911fbb3cb1aba9ee009fa272db920827b8793e60e5; then
  sh "$MODDIR/dialer-control.sh" enable >> "$LOG" 2>&1 || log samsung_dialer_failed
 fi
-if [ -f "$MODDIR/nemotron-aa-rail-candidate.apk" ] \
+if [ -f "$STORE/android-auto-rail.disabled" ]; then
+  sh "$MODDIR/android-auto-rail-control.sh" disable >> "$LOG" 2>&1 || log android_auto_rail_disable_failed
+  log android_auto_rail_disabled_for_stability
+elif [ -f "$MODDIR/nemotron-aa-rail-candidate.apk" ] \
   && [ -f "$MODDIR/nemotron-aa-rail-candidate.apk.manifest" ]; then
   sh "$MODDIR/android-auto-rail-control.sh" enable >> "$LOG" 2>&1 || log android_auto_rail_failed
 else
