@@ -12,7 +12,7 @@ Una segunda implementación mediante Zygisk directo podría mantener el APK orig
 
 ## Fuente en Git
 
-El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.45 (`versionCode 45`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
+El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.43 (`versionCode 43`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
 
 ## Funciones documentadas
 
@@ -23,7 +23,7 @@ El proyecto Android Gradle está completo en esta carpeta. Las clases de hook es
 - Aplica de forma persistente la paleta elegida a recursos, texto, spans y tintes nativos de WhatsApp; tintes dirigidos al drawable de la burbuja enviada preservan su forma y los entrantes mantienen el color original: ticks/menciones/respuestas en `#0091ff`, burbuja enviada en `#1DAB59` y divisor de no leídos en `#25D366`. Mantiene el título de WhatsApp en verde y dibuja las actividades bajo barras transparentes y la zona de cámara, conservando la entrega nativa de insets al teclado.
 - Añade los controles locales de ads de Updates y elementos retenidos/eliminados documentados en `UpdatesAds.java` y `RetainedItems.java`.
 - Oculta la fila `Subscriptions` de You; Updates conserva el comportamiento nativo de WhatsApp.
-- Reutiliza una superficie común para navegación, conversación, selección y toolbars secundarios de WhatsApp. Sus cápsulas se dimensionan y centran con los controles visibles de cada pantalla; las acciones siguen siendo nativas.
+- Reutiliza una superficie común para las cápsulas de navegación y conversación, y aplica cápsulas flotantes a las barras de selección nativas al mantener pulsado chats o mensajes.
 - Intenta mantener disponibles los medios View Once recibidos y también copia los archivos aún accesibles al cerrar el visor. La reproducción repetida requiere una prueba real y no recupera archivos ya eliminados.
 
 ## Diseñador de paleta
