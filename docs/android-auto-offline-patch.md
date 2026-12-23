@@ -151,6 +151,31 @@ car and capture Logcat before disconnecting.
 
 Source bundle: [Android Auto 18.3.665024 on APKMirror](https://www.apkmirror.com/apk/google-inc/android-auto/android-auto-18-3-6650-release/android-auto-18-3-665024-release-2-android-apk-download/).
 
+## Waze dark map in Android Auto — 23 December 2026
+
+Waze's phone setting already read `Dark mode: On`, and Android's global night
+mode was locked to dark, but the map projected by Android Auto still appeared
+in light mode. Android Auto supplies its own day/night signal to projected car
+apps, so the Waze phone preference alone did not fix this path.
+
+The structural Waze builder now forces dark mode only at Waze's two
+`CarContext.isDarkMode()` consumers. It preserves the existing Android Auto
+toolbar and initial-map behavior, and does not change Waze's phone UI or other
+projected apps. The builder requires exactly two matching consumers so a future
+Waze update fails closed if this code path moves.
+
+Built from the installed Waze 5.30.0.0 base (`7c72ea9beae7a79277fd6cc8e050aedfb307fbbfd3d734e4ad8c5acdd5215655`).
+Candidate SHA-256: `c792340f3c39d186b897c7b31d350b89e310e5fdb816d00a070cd3748d3e2960`.
+The candidate signature verified; KernelSU mounted the candidate in Zygote
+and verified the expected hash. Waze launched on the phone without a fatal
+exception. The Android Auto rail candidate also remains mounted and its hash
+matches the expected 18.3 candidate.
+
+The Suzuki was not connected during this verification (`mCarModeEnabled=false`),
+so the projected map's dark appearance still needs a visual check on the head
+unit. A local backup of the previous Waze candidate was saved outside the
+repository under `Documents/NemotronPrivateBackups/`.
+
 ## Reconnect loop with microG — 22 December 2026
 
 The phone's saved KernelSU state shows Noogle microG Catfish active instead of

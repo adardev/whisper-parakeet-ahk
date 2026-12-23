@@ -129,6 +129,27 @@ $method = $method.Insert($insertAt, $fullscreen)
 $screenText = $screenText.Substring(0, $start) + $method + $screenText.Substring($end)
 [IO.File]::WriteAllText($screen, $screenText, [Text.UTF8Encoding]::new($false))
 
+# Android Auto supplies the projected app's day/night state through
+# CarContext.isDarkMode(). On this phone the native Waze preference is already
+# "On", but the car reports day mode and Waze renders its projected map light.
+# Force the two Waze Android Auto theme consumers to dark while leaving Waze's
+# phone UI and all other projected apps untouched.
+$darkModeFiles = @($smaliFiles | Where-Object {
+    [IO.File]::ReadAllText($_.FullName).Contains('Landroidx/car/app/CarContext;->isDarkMode()Z')
+})
+if ($darkModeFiles.Count -ne 2) { throw "Unsupported Waze Android Auto theme layout: expected two CarContext dark-mode consumers, found $($darkModeFiles.Count)." }
+$patchedDarkCalls = 0
+foreach ($file in $darkModeFiles) {
+    $text = [IO.File]::ReadAllText($file.FullName)
+    $pattern = '(?m)(invoke-virtual \{[^}]+\}, Landroidx/car/app/CarContext;->isDarkMode\(\)Z\r?\n(?:\s*\.line \d+\r?\n)*\s*)move-result (v\d+|p\d+)'
+    $matches = [regex]::Matches($text, $pattern)
+    if ($matches.Count -ne 1) { throw "Unsupported Waze theme consumer $($file.Name): expected exactly one dark-mode result, found $($matches.Count)." }
+    $text = [regex]::Replace($text, $pattern, '$1const/4 $2, 0x1', 1)
+    [IO.File]::WriteAllText($file.FullName, $text, [Text.UTF8Encoding]::new($false))
+    $patchedDarkCalls += $matches.Count
+}
+if ($patchedDarkCalls -ne 2) { throw "Waze dark-mode patch was incomplete: patched $patchedDarkCalls consumers." }
+
 & $java -Xmx1200m -XX:ActiveProcessorCount=3 -jar $ApktoolJar b $decoded -o $rebuilt
 if ($LASTEXITCODE -ne 0) { throw 'Apktool build failed.' }
 & (Join-Path $PSScriptRoot 'merge-waze-dex.ps1') -StockApk $InputApk -RebuiltApk $rebuilt -UnsignedApk $unsigned

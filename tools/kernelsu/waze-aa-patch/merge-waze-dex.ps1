@@ -5,6 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $stock = [IO.Compression.ZipFile]::OpenRead($StockApk)
 try {
     $rebuilt = [IO.Compression.ZipFile]::OpenRead($RebuiltApk)
