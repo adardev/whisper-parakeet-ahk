@@ -12,7 +12,7 @@ Una segunda implementación mediante Zygisk directo podría mantener el APK orig
 
 ## Fuente en Git
 
-El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.46 (`versionCode 46`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
+El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.45 (`versionCode 45`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
 
 ## Funciones documentadas
 

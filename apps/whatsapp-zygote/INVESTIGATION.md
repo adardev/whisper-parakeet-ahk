@@ -6,11 +6,7 @@ This standalone LSPosed module is scoped to the stock `com.whatsapp` process. Th
 
 `SubscriptionRowFilter` hides the native `subscriptions_row_item` row on You. Updates and its status list retain their native behavior.
 
-### Version 0.46: empty profile toolbar title guard (2026-12-23)
-
-The collapsing You header can keep a visible but empty `toolbar_logo` placeholder while expanded. The shared title resolver now ignores empty text views, so it draws only the actions pill until a real toolbar title is present.
-
-
+### Version 0.45: dynamic floating capsules across WhatsApp toolbars (2026-12-23)
 
 `FloatingCapsule` centralizes the surface and drawing for the Home navigation, conversation header, contextual selection and secondary/profile toolbars. The shared toolbar chrome groups the live title/back and menu controls, centers their combined width, and sizes each pill from the visible controls, so different actions and titles do not leave placeholder gaps. Native action behavior is retained. Contextual selection temporarily hides underlying title and contact-photo views and restores their prior visibility when selection ends.
 
