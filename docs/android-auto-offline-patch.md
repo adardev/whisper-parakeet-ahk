@@ -183,8 +183,10 @@ replacing a newer system stub unnecessarily.
 Next device pass, once ADB authorizes this PC: read the installed AA version
 and installer source, the `SYSTEM_AUTOMOTIVE_PROJECTION` role holder, the
 effective `MODIFY_PHONE_STATE` grant, the existing system stub/allowlist, and
-the fresh crash log. Apply the A16 compatibility overlay only if those checks
-show the permission gap; then install the signed AA split bundle with the
+the fresh crash log. The read-only capture is automated by
+`tools/android-auto/inspect-connected-phone.ps1`; its output contains device
+logs and remains in the private backup directory. Apply the A16 compatibility
+overlay only if those checks show the permission gap; then install the signed AA split bundle with the
 Root-installer/Play-installer attribution expected by the microG setup and
 reproduce on the Suzuki while capturing logcat. If the `EncodingThread`
 SIGSEGV remains, preserve its new tombstone and isolate the Samsung encoder
