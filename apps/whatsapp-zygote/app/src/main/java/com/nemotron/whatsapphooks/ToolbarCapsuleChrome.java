@@ -31,7 +31,7 @@ final class ToolbarCapsuleChrome {
         if (!profileHeader && !"toolbar".equals(name)) return;
         if (hasAncestor(view, "action_mode_bar")) return;
         boolean profileToolbar = !profileHeader && hasAncestor(view, "me_tab_header_layout");
-        if (isConversation(view)) return;
+        if (isConversation(view) || profileToolbar) return;
         if (!profileHeader && !profileToolbar) {
             if (hasBottomNavigation(view.getRootView())) return;
             View candidate=view;
@@ -146,11 +146,19 @@ final class ToolbarCapsuleChrome {
         direct.setTranslationX(direct.getTranslationX() + dx);
     }
 
+    private static void hideExpandedProfileLogo(ViewGroup target) {
+        if (!"me_tab_header_layout".equals(resourceName(target))) return;
+        View title=find(target,"toolbar_profile_name");
+        if (title!=null && title.getVisibility()==View.VISIBLE && title instanceof TextView
+                && hasVisibleText(((TextView)title).getText())) return;
+        View logo=find(target,"toolbar_logo");
+        if (logo!=null && logo.getVisibility()==View.VISIBLE) logo.setVisibility(View.GONE);
+    }
     private static View findTitle(ViewGroup target) {
         for (String id : TITLE_IDS) {
             View view = find(target, id);
             if (view instanceof TextView && view.getVisibility() == View.VISIBLE
-                    && ((TextView)view).getText() != null && ((TextView)view).getText().length() > 0) return view;
+                    && ((TextView)view).getText() != null && hasVisibleText(((TextView)view).getText())) return view;
         }
         // The expanded You header contains a large profile name much lower down;
         // it is content, not a toolbar title. Only the collapsing toolbar title
@@ -159,11 +167,22 @@ final class ToolbarCapsuleChrome {
         return firstText(target, findMenu(target));
     }
 
+    private static boolean hasVisibleText(CharSequence text) {
+        if (text == null) return false;
+        for (int i=0;i<text.length();) {
+            int codePoint=Character.codePointAt(text,i);
+            int type=Character.getType(codePoint);
+            if (!Character.isWhitespace(codePoint) && !Character.isSpaceChar(codePoint)
+                    && type!=Character.FORMAT && type!=Character.CONTROL) return true;
+            i+=Character.charCount(codePoint);
+        }
+        return false;
+    }
     private static View firstText(ViewGroup root, View menu) {
         for (int i=0;i<root.getChildCount();i++) {
             View child=root.getChildAt(i);
             if (child==menu || menu!=null && isDescendant(child,menu)) continue;
-            if (child instanceof TextView && child.getVisibility()==View.VISIBLE && ((TextView)child).getText().length()>0) return child;
+            if (child instanceof TextView && child.getVisibility()==View.VISIBLE && ((TextView)child).getText()!=null && hasVisibleText(((TextView)child).getText())) return child;
             if (child instanceof ViewGroup) {
                 View candidate=firstText((ViewGroup)child,menu);
                 if (candidate!=null) return candidate;

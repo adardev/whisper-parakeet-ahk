@@ -6,6 +6,26 @@ This standalone LSPosed module is scoped to the stock `com.whatsapp` process. Th
 
 `SubscriptionRowFilter` hides the native `subscriptions_row_item` row on You. Updates and its status list retain their native behavior.
 
+### Version 0.51: clear native expanded-profile toolbar surfaces (2026-12-23)
+
+The expanded You header keeps native `wds_search_bar` and `toolbar` backgrounds behind the custom chrome. The profile-header owner now clears those native surfaces and hides the empty logo placeholder, leaving the shared chrome to render only the visible actions capsule.
+
+### Version 0.50: hide empty expanded-profile logo placeholder (2026-12-23)
+
+The profile toolbar contains a visible, empty `toolbar_logo` image placeholder while expanded. The shared profile-header chrome hides it until the real profile title becomes visible, eliminating the stray empty left capsule.
+
+### Version 0.49: one chrome owner for expanded profile header (2026-12-23)
+
+The profile header and its nested toolbar previously installed separate chrome drawables over the same band. The nested toolbar now defers to the profile-header owner, avoiding a duplicate empty left capsule.
+
+### Version 0.48: ignore invisible Unicode toolbar placeholders (2026-12-23)
+
+Title resolution now rejects whitespace, non-breaking spaces and Unicode format/control-only labels in both direct and fallback lookup.
+
+### Version 0.47: ignore whitespace-only toolbar placeholders (2026-12-23)
+
+The previous empty-title guard still admitted whitespace-only placeholder text. Both explicit title lookup and fallback title lookup now reject whitespace-only labels, preventing a blank profile capsule.
+
 ### Version 0.46: empty profile toolbar title guard (2026-12-23)
 
 The collapsing You header can keep a visible but empty `toolbar_logo` placeholder while expanded. The shared title resolver now ignores empty text views, so it draws only the actions pill until a real toolbar title is present.
