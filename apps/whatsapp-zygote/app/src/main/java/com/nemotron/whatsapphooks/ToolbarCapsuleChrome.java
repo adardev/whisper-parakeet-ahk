@@ -149,7 +149,8 @@ final class ToolbarCapsuleChrome {
     private static View findTitle(ViewGroup target) {
         for (String id : TITLE_IDS) {
             View view = find(target, id);
-            if (view instanceof TextView && view.getVisibility() == View.VISIBLE) return view;
+            if (view instanceof TextView && view.getVisibility() == View.VISIBLE
+                    && ((TextView)view).getText() != null && ((TextView)view).getText().length() > 0) return view;
         }
         // The expanded You header contains a large profile name much lower down;
         // it is content, not a toolbar title. Only the collapsing toolbar title
