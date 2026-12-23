@@ -2,7 +2,7 @@
 
 Estado al 6 de noviembre de 2026: probado con el teléfono y Desktop Head Unit (DHU) a 800 × 480, incluido un ciclo de apagado y encendido del tile de Android Auto. La barra dejó de verse y la proyección ocupó prácticamente toda la altura. Falta verificar la pantalla física del Suzuki.
 
-El candidato actual se generó desde Android Auto `18.1.164344` (`181164344`). El constructor ya localiza por nombre cuatro dimensiones en `resources.arsc` —`car_rail_height`, `cielo_rail_height`, `floating_rail_space_height` y `rail_height`— y cambia sus valores a 1 dp sin asumir IDs de recurso fijos. Para actualizar Android Auto, reconstruye el candidato desde el `base.apk` instalado y conserva junto a él el manifiesto con los hashes del original y del candidato. Si una futura APK cambia o elimina esos recursos, el constructor se detiene sin crear un candidato.
+El candidato actual se generó desde Android Auto estable `18.2.664664` (`182664664`). El constructor localiza por nombre cuatro dimensiones en `resources.arsc` —`car_rail_height`, `cielo_rail_height`, `floating_rail_space_height` y `rail_height`— y cambia sus valores a 1 dp sin asumir IDs de recurso fijos. Para actualizar Android Auto, reconstruye el candidato desde el `base.apk` instalado y conserva junto a él el manifiesto con los hashes del original y del candidato. Si una futura APK cambia o elimina esos recursos, el constructor se detiene sin crear un candidato.
 
 `tools/android-auto/build-patched-apk.ps1` ejecuta el constructor estructural, alinea y firma el APK privado, verifica la firma y genera el manifiesto. La firma local solo se usa para el montaje privado en Zygote; Android Auto conserva su APK original del sistema. Ni claves ni datos personales se incluyen aquí. Las capturas de DHU pueden contener la ubicación del usuario.
 
@@ -21,28 +21,38 @@ desde la nueva base. El estado y hashes
 del arranque se documentan en
 [`session-patches-boot-2026-11-22.md`](session-patches-boot-2026-11-22.md).
 
-## Desactivación de emergencia por crash en A54 — 22 de diciembre de 2026
+## Crash nativo y cambio a versión estable — 22 de diciembre de 2026
 
-En el Galaxy A54 con Android 16, los intentos cableados con el candidato
-montado coincidieron con crashes nativos repetidos de `gearhead:car` en
-`EncodingThread`, dentro de `/system/lib64/libstagefright.so` (SIGSEGV, lectura
-de `0x550`). Tras restaurar el APK original y renegociar USB, los procesos
-`gearhead:car`, `:shared`, `:projection`, `:watchdog` y `:provider` permanecieron
-activos durante la observación, sin un nuevo SIGSEGV. Sin embargo,
-`mCarModeEnabled` siguió en `false`, así que todavía no se confirma que la
-pantalla del auto haya completado la proyección. El parche de rail queda
-desactivado en el dispositivo mientras se comprueba el inicio con el APK
-original; el candidato no se considera compatible con este firmware mientras
-persista ese fallo.
+En el Galaxy A54 con Android 16, `18.1.164344-release.daily` registró crashes
+nativos repetidos de `gearhead:car` en `EncodingThread`, dentro de
+`/system/lib64/libstagefright.so` (SIGSEGV por lectura nula en `0x550`). El
+mismo fallo apareció con el montaje de la barra activo y desmontado, así que
+los registros no lo atribuyen únicamente al parche Zygote. La preferencia de
+resolución quedó restaurada en el valor predeterminado (`none`: negociar entre
+el auto y el teléfono); no se dejó una resolución manual.
 
-El marcador persistente
-`/data/adb/nemotron-session-patches/android-auto-rail.disabled` impide que el
-hook KernelSU, el controlador de root o el tile de Nemotron vuelvan a montar
-el APK candidato. El tile mantiene su función de congelar/descongelar Android
-Auto y de preparar ubicación, Bluetooth, datos y medios, pero deja el APK
-original cargado. Para reactivar el candidato en el futuro, primero hay que
-resolver el crash en una prueba controlada y retirar explícitamente el
-marcador.
+La daily se actualizó a la versión estable `18.2.664664-release` con el XAPK
+completo, instalando el base y los splits coincidentes para arm64, inglés y
+xxhdpi mediante `adb install-multiple -r`. Se preservaron los datos de
+Android Auto. Se comprobó que todos los APK del XAPK usan el certificado de
+Google SHA-256
+`1ca8dcc0bed3cbd872d2cb791200c0292ca9975768a82d676b8b424fb65b5295`. El SHA-256
+del XAPK descargado fue
+`2c88eb5fe48bdc1fe97f4c2add29099c6a7c9efa69c28c2afb33f4e0b9dc9e8a`.
+
+Se reconstruyó el candidato para ese `base.apk`. El control de KernelSU
+verificó el hash original `ef1c38a2a40a0327f9ae4f90cc4d2d7a66da93d37f5c3e642fa6122cb5f3bda7`,
+el candidato `9557e41efeba291a752af60631a1fb296e25b657fe91c040c2bfe005bc680511`
+y reportó el montaje activo en Zygote. El hook de arranque sigue habilitado y
+el marcador `android-auto-rail.disabled` no existe. La proyección del Suzuki
+no se ha comprobado después de esta actualización: al terminar la instalación
+el teléfono reportó `mtp,adb`, sin el auto conectado. Por ello, el cambio de
+versión y la aplicación del parche están verificados, pero la recuperación del
+video en pantalla física queda pendiente de conexión al vehículo.
+
+La fuente del XAPK fue [Android Auto en APKPure](https://apkpure.net/android-auto/com.google.android.projection.gearhead/download),
+versión `18.2.664664` (`versionCode 182664664`). El enlace de descarga por
+versión es `https://d.apkpure.net/b/XAPK/com.google.android.projection.gearhead?versionCode=182664664`.
 
 ## Recuperación del candidato y opciones del tile — 14 de noviembre de 2026
 

@@ -48,7 +48,7 @@ for($p=[int](U16 2); $p -lt $data.Length;) {
         foreach($index in $entryIndices.Keys) {
           $off=-1
           if($flags -band 1) { for($i=0;$i -lt $count;$i++){ $at=$q+$ch+4*$i; if((U16 $at) -eq $index){$off=[int](U16 ($at+2))*4;break} } }
-          elseif($index -lt $count) { if($flags -band 2){$v=U16 ($q+$ch+2*$index);if($v -ne 0xffff){$off=[int]$v*4}}else{$v=U32 ($q+$ch+4*$index);if($v -ne 0xffffffff){$off=[int]$v}} }
+          elseif($index -lt $count) { if($flags -band 2){$v=U16 ($q+$ch+2*$index);if($v -ne [uint16]::MaxValue){$off=[int]$v*4}}else{$v=U32 ($q+$ch+4*$index);if($v -ne [uint32]::MaxValue){$off=[int]$v}} }
           if($off -ge 0) {
             $e=$q+$start+$off; if($e -lt $q -or ($e+16) -gt ($q+$cs)){throw 'Entry outside chunk'}
             $entrySize=[int](U16 $e); $entryFlags=U16 ($e+2); if($entryFlags -band 1){throw "Complex value: $($entryIndices[$index])"}
