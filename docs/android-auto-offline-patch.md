@@ -54,6 +54,43 @@ La fuente del XAPK fue [Android Auto en APKPure](https://apkpure.net/android-aut
 versión `18.2.664664` (`versionCode 182664664`). El enlace de descarga por
 versión es `https://d.apkpure.net/b/XAPK/com.google.android.projection.gearhead?versionCode=182664664`.
 
+## Reprueba física en Suzuki: sigue el crash nativo — 22 de diciembre de 2026
+
+Después de conectar el Suzuki con `18.2.664664-release`, el teléfono recibió
+`USB_ACCESSORY_ATTACHED` y Android Auto arrancó. Luego se repitieron las
+notificaciones de conexión/desconexión y el auto no mostró la proyección.
+`com.google.android.projection.gearhead:car` terminó tres veces en menos de 25
+segundos. El tombstone más reciente registra `SIGSEGV` por lectura de puntero
+nulo (`fault addr 0x550`) en `EncodingThread`, dentro de
+`/system/lib64/libstagefright.so` (BuildId
+`53064f3eea1e53aaa69b21ad83772035`). El proceso `:projection` terminó después
+del proceso `:car`. La secuencia coincide con reintentos de AOA/proyección tras
+la caída; no demuestra que el cable cause el crash inicial.
+
+El mismo fallo se observó con Android Auto estable 18.2 y con la barra montada
+y desmontada en pruebas anteriores. Por tanto, el parche de barra no queda
+identificado como causa. La resolución siguió en `none`; no se cambió ninguna
+resolución ni configuración de pantalla. ADB volvió a `mtp,adb` después del
+ciclo.
+
+**Estado: Android Auto todavía no funciona en el Suzuki.** Actualizar la APK y
+el parche Zygote no reparó el encoder nativo. El crash ocurre en la biblioteca
+multimedia del firmware Samsung/Android; no se ha identificado una reparación
+de aplicación que sea segura y probada.
+
+La comprobación del teléfono confirmó root efectivo de KernelSU y módulos
+Nemotron habilitados, pero `ro.boot.flash.locked=1` y
+`ro.boot.verifiedbootstate=green`. El firmware TPA más reciente listado para
+SM-A546E es `A546EXXSOGZK2`, Android 17, revisión de bootloader O (24), frente
+a la J actual. Subir a esa revisión activa la protección anti-rollback: no se
+debe asumir que se podrá volver a J ni que KernelSU y sus montajes sobrevivirán
+a la actualización. El build TPA aparece en
+[SamFW](https://samfw.com/firmware/SM-A546E/TPA) y sus datos de Android y parche
+en [SamMobile](https://www.sammobile.com/samsung/galaxy-a54-5g/firmware/SM-A546E/TPA/download/A546EXXSOGZK2/2232635/).
+No se flasheó firmware. Cualquier cambio queda pendiente de preservar una ruta
+de recuperación de root/parches y de autorización explícita, porque elevar la
+revisión de bootloader no es reversible a la versión J instalada.
+
 ## Recuperación del candidato y opciones del tile — 14 de noviembre de 2026
 
 Android limpiaba `/data/local/tmp`, donde el controlador esperaba encontrar el APK parcheado. Nemotron ahora empaqueta el candidato del artefacto versionado, valida su SHA-256, lo extrae a su almacenamiento privado y lo vuelve a copiar al directorio temporal antes de cada activación. El controlador vuelve a validar la huella antes del montaje. La app ocupa unos 35 MB adicionales por llevar este recurso; solo se copia al activar Android Auto.
