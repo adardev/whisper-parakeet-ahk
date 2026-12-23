@@ -117,3 +117,82 @@ Los respaldos privados de los módulos KernelSU y de los datos de Android Auto s
 ## Waze horizontal framing
 
 Waze's landscape marker position and the reversible Keep map north up adjustment are documented in [waze-android-auto-centering-2026-11-06.md](waze-android-auto-centering-2026-11-06.md). The setting was changed on-device; its physical-head-unit result remains unverified.
+
+## Android Auto 18.3.665024 and rail candidate — 22 December 2026
+
+Android Auto was updated from `18.2.664664-release` to `18.3.665024-release`
+using the full Google-signed arm64 bundle for Android 12L+. The first APK
+download contained only the base; Package Manager rejected it with
+`INSTALL_FAILED_MISSING_SPLIT` and left the existing installation intact. The
+complete bundle was then installed with `adb install-multiple -r` using
+`base.apk`, `split_config.arm64_v8a.apk`, `split_config.en.apk`, and
+`split_config.xxhdpi.apk`, preserving app data. All four APKs use Google's
+signing certificate SHA-256
+`1ca8dcc0bed3cbd872d2cb791200c0292ca9975768a82d676b8b424fb65b5295`.
+
+The APKMirror bundle SHA-256 is
+`70a8da2c656f43ad5b9d05aba67a4782ae2a26941f3b1efa947ba9847e535bb8`. The
+installed `base.apk` is `ab5800c301beb51c75490fd9b3b2379215cf3c8a479b472d9e8e6b3642f43d10`.
+The four rail dimensions were rebuilt from that exact base. The locally signed
+candidate SHA-256 is
+`ea225cc0c350841d2605ff2366c6ec124b158c47d915589e273972a1872a742f`. The
+KernelSU controller verified the official base remains in Package Manager and
+Zygote sees exactly the patched candidate. Its boot hook continues to apply
+this candidate. No video resolution or related display parameter was changed.
+
+The previous 18.2 APK splits were backed up locally, along with the existing
+private KernelSU module and Android Auto data backups. Those backups and APKs
+remain off GitHub. The 18.3 installation and Zygote mount are verified, but the
+physical Suzuki connection still needs to be retested on this version. The
+latest available tombstone is from the previous 18.2 test and records the
+`EncodingThread` SIGSEGV in `libstagefright.so`; there is not yet evidence that
+18.3 fixes it. Keep ADB wireless connected while reproducing the issue in the
+car and capture Logcat before disconnecting.
+
+Source bundle: [Android Auto 18.3.665024 on APKMirror](https://www.apkmirror.com/apk/google-inc/android-auto/android-auto-18-3-6650-release/android-auto-18-3-665024-release-2-android-apk-download/).
+
+## Reconnect loop with microG — 22 December 2026
+
+The phone's saved KernelSU state shows Noogle microG Catfish active instead of
+Google Play Services. The AA 18.3 update was installed from the shell with
+`adb install-multiple -r`; it was not installed through Aurora's Root
+installer. The Android Auto package version and installer attribution have
+not been re-read from the live phone after that update.
+
+There is a closely matching public Android Auto failure on Android 15: the USB
+projection handshake completes, then `gearhead:car` dies because Android Auto
+does not have `MODIFY_PHONE_STATE` when it calls Bluetooth's
+`setConnectionPolicy`. The reported fix requires checking the
+`SYSTEM_AUTOMOTIVE_PROJECTION` role permission path; adding a
+`privapp-permissions` entry alone did not grant that role-managed permission
+on the reporter's Lineage build. This is a useful lead, not yet the confirmed
+cause on the A54. The last saved A54 tombstone instead reports a native
+`EncodingThread` SIGSEGV in Samsung `libstagefright.so`, so the signatures do
+not match. See [LineageOS issue 546](https://github.com/lineageos/issues/issues/546)
+and the [Android Auto 4 microG Android 16 fork](https://github.com/l0rdg3x/aa4mg).
+
+An A16 support payload was assembled privately from l0rdg3x/aa4mg commit
+`b5772dabf89ac91adba0e6a3a8564acffe067b24`: Android Auto system stub,
+privileged-permission allowlist, and overlay only. Optional Maps, TTS, Search,
+and XLauncher packages are excluded. The source reports an A16 device test on
+KernelSU-Next; this Galaxy uses KernelSU plus MetaOverlayFS, so this payload is
+still an uninstalled candidate, not a verified fix. It must first be compared
+against the Samsung stub and permissions already present on the phone to avoid
+replacing a newer system stub unnecessarily.
+
+Next device pass, once ADB authorizes this PC: read the installed AA version
+and installer source, the `SYSTEM_AUTOMOTIVE_PROJECTION` role holder, the
+effective `MODIFY_PHONE_STATE` grant, the existing system stub/allowlist, and
+the fresh crash log. Apply the A16 compatibility overlay only if those checks
+show the permission gap; then install the signed AA split bundle with the
+Root-installer/Play-installer attribution expected by the microG setup and
+reproduce on the Suzuki while capturing logcat. If the `EncodingThread`
+SIGSEGV remains, preserve its new tombstone and isolate the Samsung encoder
+path. Do not change the negotiated video resolution or flash firmware as part
+of this sequence.
+
+ADB currently reports an `unauthorized` transport, so no on-device changes
+were made during this pass. The private candidate and phone backups remain
+outside GitHub. Do not disable/remove an Android Auto system-stub module while
+an AA update is installed; the upstream A16 module warns that this can prevent
+boot.
