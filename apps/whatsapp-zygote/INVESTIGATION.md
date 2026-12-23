@@ -2,14 +2,6 @@
 
 This standalone LSPosed module is scoped to the stock `com.whatsapp` process. The current device build, WhatsApp `2.26.49.97`, was verified against the installed module. The original APK stays installed, and the source and build contain no account or conversation data. Hooks are attempted independently instead of being globally disabled by a version-name check; WhatsApp's obfuscated classes and IDs can still change between releases, so each hook group logs when its entry points are unavailable.
 
-### Version 0.39: hide Subscriptions (2026-12-23)
-
-`SubscriptionRowFilter` hides the native `subscriptions_row_item` row on You. Updates and its status list retain their native behavior.
-
-### Version 0.43: shared floating capsules for selection actions (2026-12-23)
-
-`FloatingCapsule` centralizes the capsule surface and round-rect drawing used by the Home navigation, conversation header and the native `action_mode_bar`. The contextual bar is rendered as separate left and right pills around its live back/selection count and action menu views. Underlying Home and conversation titles are hidden only while this selection bar is visible and restored when selection ends. Since WhatsApp owns and updates the action items, pin, delete, mute, reply, forward and overflow behavior remains native across chat-list and message selection.
-
 ## Native pages
 
 `NativePages.java` hooks `X.12r.A06()` to reorder the native tab IDs from `[200, 300, 600, 400, 900]` to `[200, 600, 300, 900]`. The original ViewPager, adapter and page-change callbacks remain responsible for horizontal gestures and animations. `X.1Lm.A0N()` creates a second `ConversationsFragment` for ID 600. Fragment and controller roles are tracked per instance, with a fragment tag fallback for restored pages. Chats applies `ONE_ON_ONE_FILTER`; Groups applies `GROUP_FILTER`. Each has a separate list and scroll state. The initial query is applied when the fragment's view is created, including on a cold start.

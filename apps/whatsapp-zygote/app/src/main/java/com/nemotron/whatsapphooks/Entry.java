@@ -54,7 +54,6 @@ public final class Entry implements IXposedHookLoadPackage {
         installFeature("native unread badges",() -> NativeBadges.install(loader));
         installFeature("WhatsApp palette",() -> WhatsAppPalette.install(context));
         installFeature("Updates ads",() -> UpdatesAds.install(loader));
-        installFeature("Subscriptions row",() -> SubscriptionRowFilter.install(context));
         installFeature("deleted messages",() -> RetainedItems.installMessages(loader));
         installFeature("deleted statuses",() -> RetainedItems.installStatuses(loader));
         installFeature("view-once copies",() -> ViewOnceCopies.install(loader));
@@ -78,28 +77,20 @@ public final class Entry implements IXposedHookLoadPackage {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View view = (View) param.thisObject;
                 try {
-                    if (hooksEnabled && (SubscriptionRowFilter.isSubscriptionsRow(view) || unwantedAiControl(view) || NativeFilterChrome.blocked(view) || GroupSearch.duplicateHomeSearch(view))) param.args[0] = View.GONE;
+                    if (hooksEnabled && (unwantedAiControl(view) || NativeFilterChrome.blocked(view) || GroupSearch.duplicateHomeSearch(view))) param.args[0] = View.GONE;
                 } catch (RuntimeException ignored) { }
-            }
-            @Override protected void afterHookedMethod(MethodHookParam param) {
-                if (hooksEnabled) ActionModeChrome.visibilityChanged((View)param.thisObject);
             }
         });
         installInsetsHook(View.class);
         installInsetsHook(ViewGroup.class);
         XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; SubscriptionRowFilter.hideIfSubscriptionsRow(view); ActionModeChrome.attached(view); WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
-            }
-        });
-        XposedHelpers.findAndHookMethod(View.class,"onDetachedFromWindow",new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) ActionModeChrome.detached((View)p.thisObject);
+                if (hooksEnabled) { View view=(View)p.thisObject; WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; SubscriptionRowFilter.hideIfSubscriptionsRow(view); ActionModeChrome.attached(view); WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageDrawable",android.graphics.drawable.Drawable.class,new XC_MethodHook() {
@@ -128,7 +119,7 @@ public final class Entry implements IXposedHookLoadPackage {
         });
         XposedHelpers.findAndHookMethod(ViewGroup.class,"drawChild",android.graphics.Canvas.class,View.class,long.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (hooksEnabled && (SubscriptionRowFilter.isSubscriptionsRow((View)p.args[1]) || unwantedAiControl((View)p.args[1]) || NativeFilterChrome.blocked((View)p.args[1]) || GroupSearch.duplicateHomeSearch((View)p.args[1]))) p.setResult(false);
+                if (hooksEnabled && (unwantedAiControl((View)p.args[1]) || NativeFilterChrome.blocked((View)p.args[1]) || GroupSearch.duplicateHomeSearch((View)p.args[1]))) p.setResult(false);
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageMatrix",android.graphics.Matrix.class,new XC_MethodHook() {
