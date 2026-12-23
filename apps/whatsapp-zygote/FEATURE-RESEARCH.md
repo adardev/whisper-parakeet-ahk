@@ -6,9 +6,9 @@ Su catálogo enumera, entre otras, conservación de mensajes y estados eliminado
 
 ## Estado de este módulo
 
-- **Mensajes eliminados:** existe un hook para revocaciones entrantes si el contenido original sigue disponible. Se preparó una corrección para la colisión de campos de revocaciones por administradores; requiere instalarse y comprobarse con una eliminación real. No recupera contenido que ya no está almacenado.
+- **Mensajes eliminados:** existe un hook para revocaciones entrantes si el contenido original sigue disponible. La corrección para la colisión de campos de revocaciones por administradores está instalada; requiere comprobarse con una eliminación real. No recupera contenido que ya no está almacenado.
 - **Estados eliminados:** existe un hook con vencimiento normal, pero sus rutas y formatos requieren pruebas independientes.
-- **Una sola visualización:** existe una copia local al cerrar el visor si el archivo todavía puede leerse. No equivale a reproducción ilimitada dentro de WhatsApp y requiere verificar fotos, videos y audio por separado.
+- **Una sola visualización:** la versión 0.37 intenta conservar el estado de medios recibidos para volver a abrirlos, y mantiene una copia local al cerrar el visor si el archivo todavía puede leerse. Los hooks cargaron; falta verificar fotos, videos y audio con medios nuevos.
 - **Interfaz, grupos y colores:** están implementados en este módulo con las limitaciones descritas en README e INVESTIGATION.
 - **Resto del catálogo:** no está implementado ni verificado. Se debe evaluar función por función, con ajustes explícitos, compatibilidad con la versión instalada y pruebas en dispositivo. No instalar dos módulos que modifiquen las mismas rutas sin evaluar conflictos.
 

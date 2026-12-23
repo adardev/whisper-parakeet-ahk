@@ -12,7 +12,7 @@ Una segunda implementación mediante Zygisk directo podría mantener el APK orig
 
 ## Fuente en Git
 
-El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.36 (`versionCode 36`, pendiente de instalar y probar en el teléfono). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
+El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.37 (`versionCode 37`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
 
 ## Funciones documentadas
 
@@ -22,7 +22,7 @@ El proyecto Android Gradle está completo en esta carpeta. Las clases de hook es
 - Personaliza la barra flotante y los encabezados, FAB, transiciones de Home y controles de conversación sin sustituir las vistas nativas de envío, llamada ni navegación.
 - Aplica de forma persistente la paleta elegida a recursos, texto, spans y tintes nativos de WhatsApp; tintes dirigidos al drawable de la burbuja enviada preservan su forma y los entrantes mantienen el color original: ticks/menciones/respuestas en `#0091ff`, burbuja enviada en `#1DAB59` y divisor de no leídos en `#25D366`. Mantiene el título de WhatsApp en verde y dibuja las actividades bajo barras transparentes y la zona de cámara, conservando la entrega nativa de insets al teclado.
 - Añade los controles locales de ads de Updates y elementos retenidos/eliminados documentados en `UpdatesAds.java` y `RetainedItems.java`.
-- Copia medios View Once que aún estén disponibles localmente cuando se cierra el visor. No recupera medios que WhatsApp ya eliminó del almacenamiento.
+- Intenta mantener disponibles los medios View Once recibidos y también copia los archivos aún accesibles al cerrar el visor. La reproducción repetida requiere una prueba real y no recupera archivos ya eliminados.
 
 ## Diseñador de paleta
 

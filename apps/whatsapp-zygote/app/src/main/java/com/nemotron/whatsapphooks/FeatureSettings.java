@@ -17,8 +17,9 @@ final class FeatureSettings {
     static final String ADS = "hide_ads";
     static final String MESSAGES = "retain_deleted_messages";
     static final String STATUSES = "retain_deleted_statuses";
+    static final String VIEW_ONCE = "replay_incoming_view_once";
     private static SharedPreferences prefs;
-    static volatile boolean adsAvailable, messagesAvailable, statusesAvailable;
+    static volatile boolean adsAvailable, messagesAvailable, statusesAvailable, viewOnceAvailable;
 
     static void initialize(Context context) {
         prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -41,6 +42,7 @@ final class FeatureSettings {
         toggle(content,"Hide ads in Updates",ADS,adsAvailable);
         toggle(content,"Keep deleted incoming messages",MESSAGES,messagesAvailable);
         toggle(content,"Keep deleted statuses until they expire",STATUSES,statusesAvailable);
+        toggle(content,"Replay received view-once media",VIEW_ONCE,viewOnceAvailable);
         TextView info = new TextView(activity);
         info.setText("Retained items stay in WhatsApp and have a ⊘ marker by the time. Normal expiration and your own deletions still apply. Reopen WhatsApp after changing ad settings.");
         info.setTextSize(13);

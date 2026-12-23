@@ -161,3 +161,8 @@ Groups and Updates use a bold sans-serif heading to match the weight of the nati
 ### Version 0.36: administrator revocation field (2026-12-22)
 
 In the inspected WhatsApp 2.26.49.97 classes, FEI shadows the revoke base class field A01 with a UserJid. The message retention hook now resolves the target ID explicitly from the base class X.1zt, so it can attempt the ordinary retention path for administrator revocations. The module compiled; the phone was disconnected and this build was not installed or tested against a real administrator deletion. It cannot reconstruct content already removed from local storage.
+
+
+### Version 0.37: received view-once replay (2026-12-22)
+
+For WhatsApp 2.26.49.97, the module hooks Cv8(int) on message implementations of the view-once state interface and retains state 0 when incoming state 1 is assigned; outgoing messages are excluded. A setting allows disabling the behavior. The existing local copy path remains. This approach was informed by WaEnhancer's public view-once implementation; no source was copied. Installed on the A54; logs report both deleted-message and view-once hooks ready. Actual repeat viewing and administrator deletion are still awaiting new test events. This cannot recover media already deleted locally.

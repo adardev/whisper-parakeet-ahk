@@ -57,6 +57,7 @@ public final class Entry implements IXposedHookLoadPackage {
         installFeature("deleted messages",() -> RetainedItems.installMessages(loader));
         installFeature("deleted statuses",() -> RetainedItems.installStatuses(loader));
         installFeature("view-once copies",() -> ViewOnceCopies.install(loader));
+        if ("2.26.49.97".equals(version)) installFeature("view-once replay",() -> ViewOnceReplay.install(loader));
         installFeature("conversation filter chrome",() -> NativeFilterChrome.install(context));
         GroupSearch.initializeIds(context);
         installFeature("visual hooks",Entry::installVisualHooks);
