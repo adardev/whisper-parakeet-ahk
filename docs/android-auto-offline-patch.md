@@ -171,6 +171,15 @@ cause on the A54. The last saved A54 tombstone instead reports a native
 not match. See [LineageOS issue 546](https://github.com/lineageos/issues/issues/546)
 and the [Android Auto 4 microG Android 16 fork](https://github.com/l0rdg3x/aa4mg).
 
+The upstream Android 16 setup thread also documents an installation-path
+failure: reinstalling Android Auto with Aurora's **Root installer** worked
+after the **Aurora Services** method failed. Since this phone's current 18.3
+bundle was installed by ADB, re-installing it with the Root installer is the
+first reversible app-side correction to try before replacing any system
+components. Aurora documents that Root installer records the Play Store as the
+installation source; see [aa4mg issue 48](https://github.com/sn-00-x/aa4mg/issues/48)
+and [Aurora's installer FAQ](https://auroraoss.gitbook.io/wiki/troubleshooting-and-faqs/faqs/aurora-store).
+
 An A16 support payload was assembled privately from l0rdg3x/aa4mg commit
 `b5772dabf89ac91adba0e6a3a8564acffe067b24`: Android Auto system stub,
 privileged-permission allowlist, and overlay only. Optional Maps, TTS, Search,
