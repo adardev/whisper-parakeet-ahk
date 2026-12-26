@@ -122,12 +122,18 @@ public final class LiveFix implements IXposedHookLoadPackage {
                         Activity activity = (Activity) param.thisObject;
                         String name = activity.getClass().getName();
                         Intent incoming = activity.getIntent();
-                        if (incoming != null
-                                && "android.intent.action.VOICE_ASSIST".equals(incoming.getAction())) {
-                            XposedBridge.log(TAG + "VOICE_ASSIST in " + name
+                        if (incoming != null && (isVoiceAssistAction(incoming.getAction())
+                                || incoming.hasExtra("triggerType"))) {
+                            XposedBridge.log(TAG + "voice entry in " + name
+                                    + "; action=" + incoming.getAction()
+                                    + "; triggerType=" + incoming.getIntExtra("triggerType", -1)
                                     + "; androidAuto=" + isAndroidAutoConnected(activity));
                         }
                         maybeLaunchLiveFromVoiceAssist(activity, incoming);
+                        // The Google app's normal assistant surface carries triggerType=3.
+                        // This was previously implemented below but never called, so the
+                        // voice button stayed on the standard Gemini overlay.
+                        maybeAutoLive(activity, incoming);
                         if (name.contains(MAIN_ACTIVITY)) {
                             liveActivity = new WeakReference<>(activity);
                             exitScheduled = false;
@@ -144,11 +150,13 @@ public final class LiveFix implements IXposedHookLoadPackage {
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
                         Activity activity = (Activity) param.thisObject;
+                        Intent intent = param.args.length > 0 && param.args[0] instanceof Intent
+                                ? (Intent) param.args[0] : activity.getIntent();
+                        maybeLaunchLiveFromVoiceAssist(activity, intent);
+                        maybeAutoLive(activity, intent);
                         if (!activity.getClass().getName().contains(MAIN_ACTIVITY)) {
                             return;
                         }
-                        Intent intent = param.args.length > 0 && param.args[0] instanceof Intent
-                                ? (Intent) param.args[0] : activity.getIntent();
                         if (isLiveIntent(intent)) {
                             if (!liveActive) {
                                 liveStartedAt = SystemClock.uptimeMillis();
@@ -206,7 +214,7 @@ public final class LiveFix implements IXposedHookLoadPackage {
                                                        final Intent voiceIntent) {
         try {
             if (!defaultLiveEnabled() || voiceIntent == null
-                    || !"android.intent.action.VOICE_ASSIST".equals(voiceIntent.getAction())
+                    || !isVoiceAssistAction(voiceIntent.getAction())
                     || !isAndroidAutoConnected(activity)
                     || isLocked(activity)) {
                 return;
@@ -229,6 +237,11 @@ public final class LiveFix implements IXposedHookLoadPackage {
         } catch (Throwable t) {
             XposedBridge.log(TAG + "voice-assist routing failed: " + t);
         }
+    }
+
+    private static boolean isVoiceAssistAction(String action) {
+        return "android.intent.action.VOICE_ASSIST".equals(action)
+                || "android.intent.action.VOICE_COMMAND".equals(action);
     }
 
     /** Android Auto publishes projection state through the CarConnection provider. */
@@ -261,7 +274,8 @@ public final class LiveFix implements IXposedHookLoadPackage {
             }
             int trigger = floatyIntent == null ? -1
                     : floatyIntent.getIntExtra("triggerType", -1);
-            if (trigger != 3 || liveActive) {
+            if (trigger != 3 || liveActive
+                    || (floatyIntent != null && isVoiceAssistAction(floatyIntent.getAction()))) {
                 return;
             }
             if (!autoAuthEnabled() && isLocked(activity)) {
