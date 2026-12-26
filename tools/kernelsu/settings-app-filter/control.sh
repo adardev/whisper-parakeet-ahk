@@ -6,7 +6,7 @@ pkg=com.android.settings
 target=/system/priv-app/SecSettings/SecSettings.apk
 source=/data/local/tmp/nemotron-settings-app-filter-v2-private-dns-lock.apk
 original_hash=d2708e14c50e8ec7f142774dfb000bebda1e94bdf4f209c8323746882155a93a
-candidate_hash=61274055d41821998cb6e1a840d7d31a63bf6290a7e842bdd532c98d0a9c3f12
+candidate_hash=cbf5c7163b3f63eff1832f5d36f8fdee9c7c808a48fc08b7967f667ae4a54dc1
 marker=/data/local/tmp/nemotron-settings-app-filter.target
 zygote=$(pidof zygote64)
 

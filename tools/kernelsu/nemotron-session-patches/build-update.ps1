@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory = $true)][string]$DialerCandidateApk,
     [string]$AndroidAutoCandidateApk = (Join-Path $PSScriptRoot '..\..\..\artifacts\android-auto-rail\android-auto-rail-candidate.apk'),
     [string]$AndroidAutoManifestPath,
-    [string]$OutputZip = (Join-Path $env:TEMP 'nemotron-session-patches-v1.12.2.zip'),
+    [string]$OutputZip = (Join-Path $env:TEMP 'nemotron-session-patches-v1.12.4.zip'),
     [string]$CoreApk,
     [Parameter(Mandatory = $true)][string]$WazeCandidateApk,
     [string]$SystemUiCandidateApk,
@@ -23,7 +23,7 @@ if ($CoreApk) {
 $expected = '595f07cc6d48a5c2bfeb600d30c9ca1c3edb949c6ffb8fc4d083981034d8771b'
 $actual = (Get-FileHash -LiteralPath $CandidateApk -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected) { throw "Candidate hash mismatch: $actual" }
-$settingsExpected = '61274055d41821998cb6e1a840d7d31a63bf6290a7e842bdd532c98d0a9c3f12'
+$settingsExpected = 'cbf5c7163b3f63eff1832f5d36f8fdee9c7c808a48fc08b7967f667ae4a54dc1'
 $settingsActual = (Get-FileHash -LiteralPath $SettingsCandidateApk -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($settingsActual -ne $settingsExpected) { throw "Settings candidate hash mismatch: $settingsActual" }
 $dialerExpected = 'f90284b44047fb60817cb2911fbb3cb1aba9ee009fa272db920827b8793e60e5'
@@ -67,8 +67,8 @@ try {
         $managedProp = @(
             'id=nemotron-session-patches'
             'name=Nemotron'
-            'version=1.12.2'
-            'versionCode=31'
+            'version=1.12.4'
+            'versionCode=33'
             'author=Nemotron'
             'description=Nemotron Core, system automation and boot patches managed by KernelSU.'
         )

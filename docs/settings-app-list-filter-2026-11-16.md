@@ -30,6 +30,10 @@ almacenamiento, búsqueda del launcher ni el cajón de aplicaciones.
 | Ajustes | `com.android.settings` |
 | Theme Park | `com.samsung.android.themedesigner` |
 | microG Services | `com.google.android.gms` |
+| Aurora Store | `com.aurora.store` |
+| Gemini Live Tweaks | `moe.debug.geminilive` |
+| Nemotron WhatsApp Hooks | `com.nemotron.whatsapphooks` |
+| LSPosed Manager | `org.lsposed.manager` |
 
 **Files** se identificó como Google DocumentsUI (`com.google.android.documentsui`),
 que es la app de 12.87 MB mostrada en la captura. No se filtra Samsung My Files
@@ -136,6 +140,21 @@ El build debe realizarse desde el APK original que pase la validación de SHA-25
   `61274055d41821998cb6e1a840d7d31a63bf6290a7e842bdd532c98d0a9c3f12`.
 - Ajustes abrió la lista sin crash; el hash del APK visible desde Zygote
   coincidió con el candidato.
+
+## Apps auxiliares ocultas en Ajustes — 26 dic 2026
+
+Se ampliaron las comparaciones de `shouldHideFromInstalledApps(String)` para
+ocultar Aurora Store (`com.aurora.store`), Gemini Live Tweaks
+(`moe.debug.geminilive`) y Nemotron WhatsApp Hooks
+(`com.nemotron.whatsapphooks`) y LSPosed Manager (`org.lsposed.manager`) únicamente en **Ajustes → Apps → Tus apps**. El
+filtro está en el APK parcheado de Samsung, no en HMA-OSS; editar el JSON de
+HMA-OSS no actualiza esta lista.
+
+El candidato reconstruido desde el APK stock de Samsung tiene SHA-256
+`cbf5c7163b3f63eff1832f5d36f8fdee9c7c808a48fc08b7967f667ae4a54dc1`. Los
+hashes del controlador, del arranque y del watchdog se actualizaron para que
+el candidato se monte después de reiniciar Zygote o el teléfono. Nemotron
+Session Patches pasa a la versión 1.12.4 (versionCode 33).
 
 ## Archivos fuente
 

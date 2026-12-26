@@ -103,6 +103,22 @@ $helper = @'
     invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
     move-result v0
     if-nez v0, :cond_nemotron_hide_app
+    const-string v0, "com.aurora.store"
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v0
+    if-nez v0, :cond_nemotron_hide_app
+    const-string v0, "moe.debug.geminilive"
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v0
+    if-nez v0, :cond_nemotron_hide_app
+    const-string v0, "com.nemotron.whatsapphooks"
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v0
+    if-nez v0, :cond_nemotron_hide_app
+    const-string v0, "org.lsposed.manager"
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v0
+    if-nez v0, :cond_nemotron_hide_app
     const/4 v0, 0x0
     return v0
     :cond_nemotron_hide_app
