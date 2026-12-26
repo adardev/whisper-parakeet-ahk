@@ -1,10 +1,12 @@
 # Gemini Live directo desde Android Auto
 
 Módulo LSPosed limitado al proceso de Google. Durante una proyección Android
-Auto (`CarConnectionState=2`), redirige a Gemini Live las entradas Android
-`VOICE_ASSIST` y `VOICE_COMMAND`, además del flujo normal de Google marcado con
-`triggerType=3`. Si el teléfono no está proyectando a un auto, el asistente
-sigue su flujo normal.
+Auto (`CarConnectionState=2`), deja `VOICE_ASSIST` en Gemini normal y redirige
+`VOICE_COMMAND` a Gemini Live. Esto permite separar el toque normal del evento
+de voz manos libres/mantenido cuando el estéreo los entrega como acciones
+distintas. Ya no convierte en Live cualquier pantalla de voz con `triggerType=3`.
+Si el teléfono no está proyectando a un auto, ambos eventos siguen el flujo
+normal de Google.
 
 La detección usa el proveedor descrito por `CarConnection` de Android for Cars;
 no usa el modo UI de auto, que Android Auto no cambia en Android 12 o superior.
@@ -15,9 +17,11 @@ Google 17.74.18.ve.arm64 en SM-A546E conserva las clases internas necesarias
 para construir la ruta de Live (`MainActivity` y
 `RobinRouterArgs$FullScreen$ConversationMode`). La acción de voz estándar del
 teléfono con proyección desconectada permanece en su flujo normal. El evento
-concreto del botón del volante debe validarse con el head unit conectado; el
-módulo registra acción, `triggerType` y estado de proyección en el log de
-LSPosed para ajustar esa ruta si el fabricante usa otro intent.
+concreto del botón del volante debe validarse con el head unit conectado. Si el
+estéreo manda el toque corto y la pulsación larga con el mismo intent, una
+modificación en el teléfono no puede distinguir cuánto se sostuvo el botón; en
+ese caso hace falta una asignación separada del estéreo. El módulo registra
+acción, `triggerType` y estado de proyección en el log de LSPosed.
 
 ## Build
 

@@ -123,17 +123,14 @@ public final class LiveFix implements IXposedHookLoadPackage {
                         String name = activity.getClass().getName();
                         Intent incoming = activity.getIntent();
                         if (incoming != null && (isVoiceAssistAction(incoming.getAction())
+                                || isVoiceCommandAction(incoming.getAction())
                                 || incoming.hasExtra("triggerType"))) {
                             XposedBridge.log(TAG + "voice entry in " + name
                                     + "; action=" + incoming.getAction()
                                     + "; triggerType=" + incoming.getIntExtra("triggerType", -1)
                                     + "; androidAuto=" + isAndroidAutoConnected(activity));
                         }
-                        maybeLaunchLiveFromVoiceAssist(activity, incoming);
-                        // The Google app's normal assistant surface carries triggerType=3.
-                        // This was previously implemented below but never called, so the
-                        // voice button stayed on the standard Gemini overlay.
-                        maybeAutoLive(activity, incoming);
+                        maybeLaunchLiveFromVoiceCommand(activity, incoming);
                         if (name.contains(MAIN_ACTIVITY)) {
                             liveActivity = new WeakReference<>(activity);
                             exitScheduled = false;
@@ -152,8 +149,7 @@ public final class LiveFix implements IXposedHookLoadPackage {
                         Activity activity = (Activity) param.thisObject;
                         Intent intent = param.args.length > 0 && param.args[0] instanceof Intent
                                 ? (Intent) param.args[0] : activity.getIntent();
-                        maybeLaunchLiveFromVoiceAssist(activity, intent);
-                        maybeAutoLive(activity, intent);
+                        maybeLaunchLiveFromVoiceCommand(activity, intent);
                         if (!activity.getClass().getName().contains(MAIN_ACTIVITY)) {
                             return;
                         }
@@ -209,12 +205,14 @@ public final class LiveFix implements IXposedHookLoadPackage {
         }
     }
 
-    /** Route Android's voice-assist button entry directly into Gemini Live. */
-    private static void maybeLaunchLiveFromVoiceAssist(final Activity activity,
-                                                       final Intent voiceIntent) {
+    /** Route a distinct hands-free voice-command event into Gemini Live.
+     * VOICE_ASSIST remains untouched so a short press opens normal Gemini.
+     */
+    private static void maybeLaunchLiveFromVoiceCommand(final Activity activity,
+                                                        final Intent voiceIntent) {
         try {
             if (!defaultLiveEnabled() || voiceIntent == null
-                    || !isVoiceAssistAction(voiceIntent.getAction())
+                    || !isVoiceCommandAction(voiceIntent.getAction())
                     || !isAndroidAutoConnected(activity)
                     || isLocked(activity)) {
                 return;
@@ -230,18 +228,21 @@ public final class LiveFix implements IXposedHookLoadPackage {
                         activity.startActivity(buildLiveIntent(activity, voiceIntent));
                         activity.finish();
                     } catch (Throwable t) {
-                        XposedBridge.log(TAG + "voice-assist to Live failed: " + t);
+                        XposedBridge.log(TAG + "voice-command to Live failed: " + t);
                     }
                 }
             }, 120L);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + "voice-assist routing failed: " + t);
+            XposedBridge.log(TAG + "voice-command routing failed: " + t);
         }
     }
 
     private static boolean isVoiceAssistAction(String action) {
-        return "android.intent.action.VOICE_ASSIST".equals(action)
-                || "android.intent.action.VOICE_COMMAND".equals(action);
+        return "android.intent.action.VOICE_ASSIST".equals(action);
+    }
+
+    private static boolean isVoiceCommandAction(String action) {
+        return "android.intent.action.VOICE_COMMAND".equals(action);
     }
 
     /** Android Auto publishes projection state through the CarConnection provider. */
@@ -264,47 +265,6 @@ public final class LiveFix implements IXposedHookLoadPackage {
             if (cursor != null) {
                 cursor.close();
             }
-        }
-    }
-
-    private static void maybeAutoLive(final Activity activity, final Intent floatyIntent) {
-        try {
-            if (!defaultLiveEnabled() || !isAndroidAutoConnected(activity)) {
-                return;
-            }
-            int trigger = floatyIntent == null ? -1
-                    : floatyIntent.getIntExtra("triggerType", -1);
-            if (trigger != 3 || liveActive
-                    || (floatyIntent != null && isVoiceAssistAction(floatyIntent.getAction()))) {
-                return;
-            }
-            if (!autoAuthEnabled() && isLocked(activity)) {
-                return;
-            }
-            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    if (activity.isFinishing() || activity.isDestroyed()
-                            || !isAndroidAutoConnected(activity)) {
-                        return;
-                    }
-                    if (!autoAuthEnabled() && isLocked(activity)) {
-                        return;
-                    }
-                    try {
-                        Intent live = buildLiveIntent(activity, floatyIntent);
-                        if (autoAuthEnabled()) {
-                            spoofUntil = SystemClock.uptimeMillis() + SPOOF_MS;
-                        }
-                        activity.startActivity(live);
-                        activity.finish();
-                    } catch (Throwable t) {
-                        XposedBridge.log(TAG + "auto-Live failed: " + t);
-                    }
-                }
-            }, 250L);
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + "auto-Live setup failed: " + t);
         }
     }
 
