@@ -47,6 +47,18 @@ La configuración se guardó y verificó en el dispositivo en:
 
 Este JSON contiene estado local del teléfono y no se versiona en Git. La lista anterior es la referencia documentada del ajuste aplicado.
 
+## Apps ocultas en Ajustes (26 de diciembre de 2026)
+
+Se agregaron a `scope.com.android.settings.extraAppList` para que HMA-OSS las oculte en la lista de aplicaciones de Ajustes:
+
+```text
+com.aurora.store
+moe.debug.geminilive
+com.nemotron.whatsapphooks
+```
+
+Estas entradas son objetivos adicionales de ocultamiento. Se conservaron intactas las excepciones `extraOppositeAppList` anteriores, que mantienen visibles para Ajustes las apps con procesos que necesita enumerar. Se respaldó el JSON previo como `config.json.backup-settings-apps-20261226` y se reinició Ajustes para que cargara el cambio.
+
 ## Verificación realizada
 
 1. Se abrió **Running services** desde Opciones de desarrollador.
