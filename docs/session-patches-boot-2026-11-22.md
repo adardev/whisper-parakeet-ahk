@@ -58,6 +58,20 @@ revisión local encontró el ADB desconectado al preparar esta versión, así qu
 paquete documenta el estado de arranque; la carga del módulo actualizado en el
 teléfono necesita que KernelSU reciba esta versión del módulo.
 
+## Recuperación de Settings y Samsung Dialer — 26 dic 2026
+
+La auditoría encontró ambos APK originales visibles dentro del namespace de
+Zygote, aunque los candidatos persistentes estaban intactos. El log del módulo
+registraba fallos `no_zygote` en arranques previos. Se reactivaron los montajes
+con los controladores existentes y se confirmó el hash esperado en Zygote para
+Settings (`61274055…`) y Samsung Dialer (`f90284b4…`).
+
+`session-mount-watchdog.sh` ahora vigila cambios del PID de Zygote y, una vez
+que Package Manager y ambas rutas de sistema estén estables, consulta el estado
+de esos dos montajes y reaplica solo el que falte. Así cubre tanto el arranque
+como reinicios posteriores de Zygote. El servicio de Samsung Dialer se
+reinicializa únicamente cuando realmente hay que volver a montar el candidato.
+
 ## Waze late_start hook repair
 
 El 22 de noviembre, la auditoría del A54 encontró el APK v7 y su hash en el

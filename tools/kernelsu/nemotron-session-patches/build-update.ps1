@@ -38,7 +38,7 @@ if ($androidAutoManifest -notmatch '(?m)^stock_sha256=([0-9a-f]{64})\s*$' -or $a
 $androidAutoExpected = [regex]::Match($androidAutoManifest, '(?m)^candidate_sha256=([0-9a-f]{64})\s*$').Groups[1].Value
 $androidAutoActual = (Get-FileHash -LiteralPath $AndroidAutoCandidateApk -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($androidAutoActual -ne $androidAutoExpected) { throw "Android Auto candidate hash mismatch: $androidAutoActual" }
-foreach ($name in @('boot-completed.sh','service.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','nemotron-root-actions.sh','hotinstall.sh','customize.sh')) {
+foreach ($name in @('boot-completed.sh','service.sh','session-mount-watchdog.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','nemotron-root-actions.sh','hotinstall.sh','customize.sh')) {
     $path = Join-Path $module $name
     if (-not (Test-Path -LiteralPath $path)) { throw "Missing module file: $name" }
 }
@@ -51,7 +51,7 @@ $pendingZip = "$stage.zip"
 $previousZip = "$stage.previous.zip"
 New-Item -ItemType Directory -Path $stage | Out-Null
 try {
-    foreach ($name in @('module.prop','boot-completed.sh','service.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','immersive-status-watchdog.sh','nemotron-root-actions.sh','install-update.sh','customize.sh','hotinstall.sh')) {
+    foreach ($name in @('module.prop','boot-completed.sh','service.sh','session-mount-watchdog.sh','oneui-control.sh','honeyboard-control.sh','waze-control.sh','fit3-plugin-routine-control.sh','dialer-control.sh','android-auto-rail-control.sh','dns-enforcer.sh','immersive-status-policy.sh','immersive-status-watchdog.sh','nemotron-root-actions.sh','install-update.sh','customize.sh','hotinstall.sh')) {
         Copy-Item -LiteralPath (Join-Path $module $name) -Destination $stage
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\settings-app-filter\control.sh') -Destination (Join-Path $stage 'settings-app-filter-control.sh')

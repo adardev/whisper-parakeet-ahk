@@ -13,6 +13,11 @@ log() { echo "$(date '+%F %T') waze_service $*" >> "$LOG"; }
 # user disables the setting through Nemotron.
 nohup sh "$MODDIR/immersive-status-watchdog.sh" >/dev/null 2>&1 </dev/null &
 
+# Settings and Samsung Dialer are mounted in Zygote's private mount namespace.
+# A later Zygote restart drops those session mounts without a device reboot.
+# Reapply only these controllers when a new, stable Zygote appears.
+nohup sh "$MODDIR/session-mount-watchdog.sh" >/dev/null 2>&1 </dev/null &
+
 (
   [ -f "$STORE/disabled" ] && { log disabled; exit 0; }
   last_zyg=''
