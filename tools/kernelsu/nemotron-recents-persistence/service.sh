@@ -25,6 +25,7 @@ ready() {
 exec 0>"$LOCK" || { log watchdog_lock_open_failed; exit 1; }
 flock -n 0 || { log watchdog_already_running; exit 0; }
 last_zyg=''
+last_launcher=''
 
 activate_for_zygote() {
   candidate_pid="$1"
@@ -70,7 +71,24 @@ while :; do
   esac
 
   if [ "$zyg" = "$last_zyg" ] \
-      && grep -F " $TARGET " "/proc/$zyg/mountinfo" >/dev/null 2>&1; then
+      && grep -F "/nemotron-recents-persistence/oneui-home-lock-first-page-20261201.apk $TARGET " "/proc/$zyg/mountinfo" >/dev/null 2>&1; then
+    launcher=$(pidof com.sec.android.app.launcher 2>/dev/null || true)
+    case "$launcher" in
+      ''|*[!0-9]*) last_launcher='' ;;
+      *)
+        if [ "$launcher" != "$last_launcher" ]; then
+          launcher_hash=$(ns_hash "$launcher")
+          if [ "$launcher_hash" = "$EXPECTED" ]; then
+            last_launcher="$launcher"
+          elif [ "$launcher_hash" = "$STOCK" ]; then
+            log "launcher_stock_reload pid=$launcher"
+            am force-stop --user 0 com.sec.android.app.launcher >/dev/null 2>&1 || true
+            last_launcher="$launcher"
+          else
+            log "launcher_hash_unavailable_or_unknown pid=$launcher hash=$launcher_hash"
+          fi
+        fi ;;
+    esac
     sleep 30
     continue
   fi
