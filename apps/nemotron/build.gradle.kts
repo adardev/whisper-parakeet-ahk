@@ -13,10 +13,18 @@ require(component in setOf("core", "integrated")) {
 val coreOnly = component == "core"
 
 val prepareAndroidAutoPatchResource by tasks.registering(Copy::class) {
-    from(rootProject.file("artifacts/android-auto-rail/android-auto-rail-candidate.apk")) {
+    require(providers.gradleProperty("androidAutoPatchApk").isPresent ==
+        providers.gradleProperty("androidAutoPatchManifest").isPresent) {
+        "androidAutoPatchApk and androidAutoPatchManifest must be supplied together"
+    }
+    val candidate = providers.gradleProperty("androidAutoPatchApk")
+        .orElse(rootProject.file("artifacts/android-auto-rail/android-auto-rail-candidate.apk").absolutePath)
+    val manifest = providers.gradleProperty("androidAutoPatchManifest")
+        .orElse(rootProject.file("artifacts/android-auto-rail/android-auto-rail-candidate.apk.manifest").absolutePath)
+    from(candidate) {
         rename { "android_auto_rail_candidate.apk" }
     }
-    from(rootProject.file("artifacts/android-auto-rail/android-auto-rail-candidate.apk.manifest")) {
+    from(manifest) {
         rename { "android_auto_rail_manifest.txt" }
     }
     into(layout.buildDirectory.dir("generated/androidAutoPatchRes/raw"))
