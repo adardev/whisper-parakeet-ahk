@@ -24,6 +24,20 @@ while :; do
     valid=0
     [ "$current" = "$desired" ] && valid=1
     if [ "$desired" = "$DEFAULT" ] && [ "$current" = 'immersive.status=apps' ]; then valid=1; fi
+    # The Home process may leave its Home-only exception set after focus has
+    # moved elsewhere. Correct that state only when activity focus is known;
+    # preserve the exception while the actual Home activity is in front.
+    if [ "$desired" = "$DEFAULT" ] && [ "$current" = "$DEFAULT" ]; then
+      resumed=$(dumpsys activity activities 2>/dev/null | grep -m 1 'topResumedActivity=ActivityRecord{' || true)
+      case "$resumed" in
+        *'com.sec.android.app.launcher/.activities.LauncherActivity'*) ;;
+        *'topResumedActivity=ActivityRecord{'*' u0 '*'/'*)
+          if [ -f "$ENABLED" ] && [ "$(settings get global policy_control 2>/dev/null)" = "$DEFAULT" ]; then
+            settings put global policy_control 'immersive.status=apps'
+            log corrected_home_exception_outside_home
+          fi ;;
+      esac
+    fi
     if [ "$valid" -eq 0 ]; then
       if sh "$MODDIR/immersive-status-policy.sh" apply >> "$LOG" 2>&1; then
         log policy_reapplied
@@ -32,5 +46,5 @@ while :; do
       fi
     fi
   fi
-  sleep 30
+  sleep 2
 done

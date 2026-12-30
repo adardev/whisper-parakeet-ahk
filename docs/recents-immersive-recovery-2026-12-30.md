@@ -1,0 +1,7 @@
+# Recuperación de la política inmersiva en Recientes
+
+En el A54 el APK de One UI Home seguía montado en Zygote y el proceso lo tenía mapeado, pero después de días la política `policy_control` permanecía con la excepción del launcher incluso al entrar en Ajustes y Recientes. Tras reiniciar únicamente One UI Home volvió a cambiar a `immersive.status=apps` en esas pantallas. El montaje por sí solo no demostraba que el comportamiento seguía funcionando.
+
+`nemotron-session-patches` 1.12.5 amplía `immersive-status-watchdog.sh`: mientras la opción inmersiva está habilitada y usa la política predeterminada, comprueba cada dos segundos la actividad reanudada cuando está activa la excepción de Inicio. Si puede identificar una actividad distinta de Inicio y la excepción sigue vigente, restaura `immersive.status=apps`; si la actividad no se puede identificar, no cambia la política. Inicio conserva su excepción normal. El hook `service.sh` arranca esta vigilancia al cargar el módulo.
+
+Se instaló en el A54 y se probó forzando la excepción durante Ajustes y durante Recientes: el vigilante la corrigió en ambos casos. Al volver a Inicio se observó la excepción normal. No se probó un reinicio completo ni uso prolongado, y el sondeo de actividad cada dos segundos podría afectar el consumo; hay que medirlo en una sesión real. No demuestra que todas las posibles averías de Recientes estén resueltas.
