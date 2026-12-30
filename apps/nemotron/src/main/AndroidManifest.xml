@@ -33,9 +33,9 @@
     <application
         android:name=".NemotronApp"
         android:allowBackup="true"
-        android:icon="@drawable/nemotron_original_icon"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@drawable/nemotron_original_icon"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="true"
@@ -71,7 +71,7 @@
             android:name=".SetupAliasV2"
             android:enabled="true"
             android:exported="true"
-            android:icon="@drawable/nemotron_original_icon"
+            android:icon="@mipmap/ic_launcher"
             android:label="Nemotron"
             android:targetActivity=".ui.SetupActivity">
             <intent-filter>
