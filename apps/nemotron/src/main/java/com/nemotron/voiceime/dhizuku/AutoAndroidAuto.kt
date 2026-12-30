@@ -40,7 +40,12 @@ object AutoAndroidAuto {
      *  Android Auto quedó congelado (p.ej. KernelSU murió en el momento exacto
      *  de conectar), descongelarlo. */
     fun reconcile(ctx: Context) {
-        if (!SecureStore.isAndroidAutoTileOn(ctx)) return
+        if (!SecureStore.isAndroidAutoTileOn(ctx)) {
+            // Clear a listener left behind if the tile was switched off while
+            // Nemotron or SystemUI was being restarted.
+            setCarMediaBridgeEnabled(ctx, false)
+            return
+        }
         if (!CarDetector.isCarConnected()) return
         Thread {
             if (!RootShellManager.hasPermission()) return@Thread
@@ -62,6 +67,10 @@ object AutoAndroidAuto {
 
     /** Called by the tile after its root batch has already unhidden and unstopped AA. */
     fun prepareTileMedia(ctx: Context): Boolean {
+        if (!SecureStore.isAndroidAutoTileOn(ctx)) {
+            Log.w(TAG, "Skipping media listener setup because the Android Auto tile is off")
+            return false
+        }
         if (!RootShellManager.hasPermission()) return false
         val aaComponent = "$AA_PACKAGE/com.google.android.gearhead.notifications.SharedNotificationListenerManager\$ListenerService"
         val bridgeComponent = "${ctx.packageName}/com.nemotron.voiceime.car.CarMediaSessionListener"
@@ -79,8 +88,12 @@ object AutoAndroidAuto {
     fun setCarMediaBridgeEnabled(ctx: Context, enabled: Boolean) {
         if (!RootShellManager.hasPermission()) return
         val component = "${ctx.packageName}/com.nemotron.voiceime.car.CarMediaSessionListener"
+        // The persisted, root-confirmed tile state is the authority. A delayed
+        // disable task from a fast off→on toggle must not shut the bridge back
+        // down after the newer enable request.
+        val shouldListen = SecureStore.isAndroidAutoTileOn(ctx)
         val startedAt = android.os.SystemClock.elapsedRealtime()
-        val applied = RootShellManager.setNotificationListener(component, enabled, userId = 0)
-        Log.i(TAG, "Salt media bridge enabled=${enabled && applied} elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms")
+        val applied = RootShellManager.setNotificationListener(component, shouldListen, userId = 0)
+        Log.i(TAG, "Salt media bridge enabled=${shouldListen && applied} requested=$enabled tile=${SecureStore.isAndroidAutoTileOn(ctx)} elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms")
     }
 }

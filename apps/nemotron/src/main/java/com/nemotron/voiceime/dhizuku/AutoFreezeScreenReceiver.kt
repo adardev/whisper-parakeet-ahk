@@ -24,42 +24,33 @@ class AutoFreezeScreenReceiver : BroadcastReceiver() {
             Intent.ACTION_SCREEN_OFF -> {
                 cancelPendingFreeze()
                 applyDozeExempt(ctx)
-                val apps = SecureStore.getAutoFreezeApps(ctx).toList()
-                val services = SecureStore.getStopOnScreenOffServices(ctx).toList()
-                if (apps.isEmpty() && services.isEmpty()) {
-                    forceDoze(ctx)
-                    return
-                }
-                val delay = if (SecureStore.isAutoFreezeTestMode(ctx)) 0L else FREEZE_DELAY_MS
-                val freezeRunnable = Runnable {
-                    pendingFreeze = null
-                    if (isScreenOn(ctx)) {
-                        Log.d(TAG, "Screen already on, skipping freeze")
-                        return@Runnable
-                    }
-                    doFreeze(ctx, apps, services)
-                }
-                pendingFreeze = freezeRunnable
-                if (delay == 0L) {
-                    handler.post(freezeRunnable)
-                    Log.d(TAG, "Test mode: freezing immediately")
-                } else {
-                    handler.postDelayed(freezeRunnable, delay)
-                    Log.d(TAG, "Scheduled freeze in ${delay / 1000}s")
-                }
+                // KernelSU's screen_toggled event watcher owns screen-off
+                // freezing so Samsung Freecess cannot kill the only listener.
+                Log.d(TAG, "Screen-off freeze is handled by the KernelSU watchdog")
             }
             Intent.ACTION_SCREEN_ON -> {
                 cancelPendingFreeze()
+                // Samsung can delay or omit USER_PRESENT when the screen is
+                // woken from forced Doze. Restore here as soon as the display
+                // wakes; the manifest USER_PRESENT receiver remains the cold-
+                // process fallback when this runtime receiver was lost.
                 unfreeze(ctx)
             }
         }
     }
 
     /** Call this when KernelSU comes back to heal apps frozen while it was down. */
-    fun recover(ctx: Context) {
-        if (!SecureStore.isAutoFreezeEnabled(ctx)) return
-        if (!isScreenOn(ctx)) return
-        unfreeze(ctx)
+    fun recover(ctx: Context, onComplete: (() -> Unit)? = null) {
+        if (!SecureStore.isAutoFreezeEnabled(ctx)) {
+            onComplete?.invoke()
+            return
+        }
+        if (!isScreenOn(ctx)) {
+            Log.d(TAG, "Wake restore deferred because the display is not interactive")
+            onComplete?.invoke()
+            return
+        }
+        unfreeze(ctx, onComplete)
     }
 
     private fun cancelPendingFreeze() {
@@ -67,23 +58,35 @@ class AutoFreezeScreenReceiver : BroadcastReceiver() {
         pendingFreeze = null
     }
 
-    private fun unfreeze(ctx: Context) {
+    private fun unfreeze(ctx: Context, onComplete: (() -> Unit)? = null) {
         retryUnfreeze?.let { handler.removeCallbacks(it) }
         retryUnfreeze = null
         unfreezeAttempts = 0
-        runUnfreezeAttempt(ctx)
+        runUnfreezeAttempt(ctx, onComplete)
     }
 
-    private fun runUnfreezeAttempt(ctx: Context) {
+    private fun runUnfreezeAttempt(ctx: Context, onComplete: (() -> Unit)? = null) {
         Thread {
             val startedAt = SystemClock.elapsedRealtime()
+            // The manifest USER_PRESENT receiver can cold-start the app after
+            // Doze killed its process. Re-establish the already-approved root
+            // session before touching package state.
+            if (!RootShellManager.hasPermission()) {
+                val access = RootAccessManager.requestAccess(timeoutMs = ROOT_ACCESS_TIMEOUT_MS)
+                if (!access.success) {
+                    Log.w(TAG, "Wake restore is waiting for KernelSU access: ${access.detail.take(160)}")
+                }
+            }
             // Undo deep idle before changing package state. Both operations used
             // to race on separate threads after SCREEN_ON.
             if (SecureStore.isAutoFreezeDozeEnabled(ctx) && RootShellManager.hasPermission()) {
                 RootShellManager.unforceIdle()
             }
             val apps = SecureStore.getAutoFreezeApps(ctx).toList()
-            if (apps.isEmpty()) return@Thread
+            if (apps.isEmpty()) {
+                handler.post { onComplete?.invoke() }
+                return@Thread
+            }
             val unfreezeRemaining = tryUnfreeze(apps)
             val savedPolicies = SecureStore.getAutoFreezeBatteryPolicies(ctx)
                 .filterKeys { it in apps && it !in unfreezeRemaining }
@@ -100,16 +103,13 @@ class AutoFreezeScreenReceiver : BroadcastReceiver() {
                 if (remaining.isEmpty()) {
                     Log.d(TAG, "All auto-freeze apps are active; applying separate stop-on-unlock selections in ${STOP_DELAY_MS / 1000}s")
                     handler.postDelayed({ doStopOnUnlock(ctx) }, STOP_DELAY_MS)
+                    onComplete?.invoke()
                     return@post
                 }
                 unfreezeAttempts++
                 if (unfreezeAttempts > MAX_RETRIES) {
                     Log.w(TAG, "Gave up unfreezing after $MAX_RETRIES attempts: $remaining")
-                    return@post
-                }
-                // No reintentar si KernelSU sigue muerto: el binder listener lo revive solo.
-                if (!RootShellManager.hasPermission()) {
-                    Log.d(TAG, "KernelSU unavailable, waiting for binder instead of retrying")
+                    onComplete?.invoke()
                     return@post
                 }
                 val runnable = Runnable {
@@ -117,7 +117,9 @@ class AutoFreezeScreenReceiver : BroadcastReceiver() {
                     runUnfreezeAttempt(ctx)
                 }
                 retryUnfreeze = runnable
-                handler.postDelayed(runnable, RETRY_DELAY_MS)
+                val retryDelay = if (RootShellManager.hasPermission()) RETRY_DELAY_MS else ROOT_ACCESS_RETRY_DELAY_MS
+                Log.d(TAG, "Retrying wake restore in ${retryDelay / 1000}s; remaining=$remaining")
+                handler.postDelayed(runnable, retryDelay)
             }
         }.start()
     }
@@ -240,6 +242,8 @@ class AutoFreezeScreenReceiver : BroadcastReceiver() {
         private const val STOP_RETRIES = 2
         private const val STOP_RETRY_DELAY_MS = 5_000L
         private const val RETRY_DELAY_MS = 15_000L
+        private const val ROOT_ACCESS_RETRY_DELAY_MS = 5_000L
         private const val MAX_RETRIES = 6
+        private const val ROOT_ACCESS_TIMEOUT_MS = 5_000L
     }
 }

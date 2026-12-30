@@ -113,7 +113,8 @@ class Fit3TileService : AppFreezeTileService() {
                     targetPackage,
                     SAMSUNG_WEARABLE_PLUGIN,
                     SAMSUNG_ACCESSORY_PACKAGE,
-                    SMART_FIT_PACKAGE
+                    SMART_FIT_PACKAGE,
+                    EUFY_LIFE_PACKAGE
                 )
                 val packageStates = RootShellManager.getPackageStates(controlledPackages)
                     ?: throw IllegalStateException("No se pudo consultar el estado de Samsung Health")
@@ -281,17 +282,30 @@ class Fit3TileService : AppFreezeTileService() {
                             return@Thread
                         }
                     }
+                    if (EUFY_LIFE_PACKAGE in packageStates) {
+                        val eufyStopped = RootShellManager.stopApp(EUFY_LIFE_PACKAGE)
+                        val eufyHidden = RootShellManager.hideApp(EUFY_LIFE_PACKAGE)
+                        Log.i(TAG, "eufy Life force-stopped=$eufyStopped hidden=$eufyHidden")
+                        if (!eufyHidden) {
+                            RootShellManager.unstopApp(EUFY_LIFE_PACKAGE)
+                            RootShellManager.unhideApp(EUFY_LIFE_PACKAGE)
+                            Log.e(TAG, "No se pudo ocultar eufy Life al apagar Fit3")
+                            showMessage("Fit3 se apagó, pero eufy Life no se pudo pausar")
+                        }
+                    }
                     val frozen = RootShellManager.getHiddenPackages(
                         listOf(
                             targetPackage,
                             SAMSUNG_WEARABLE_PLUGIN,
                             SAMSUNG_ACCESSORY_PACKAGE,
-                            SMART_FIT_PACKAGE
+                            SMART_FIT_PACKAGE,
+                            EUFY_LIFE_PACKAGE
                         )
                     ).orEmpty()
                     check(targetPackage in frozen && SAMSUNG_WEARABLE_PLUGIN in frozen &&
                         (hasConnectedBluetoothPeripherals() || SAMSUNG_ACCESSORY_PACKAGE in frozen) &&
-                        (SMART_FIT_PACKAGE !in packageStates || SMART_FIT_PACKAGE in frozen)) {
+                        (SMART_FIT_PACKAGE !in packageStates || SMART_FIT_PACKAGE in frozen) &&
+                        (EUFY_LIFE_PACKAGE !in packageStates || EUFY_LIFE_PACKAGE in frozen)) {
                         "No se confirmó que el grupo de Fit3 quedara oculto"
                     }
                     preferences.edit().putBoolean(KEY_CONNECTION_ENABLED, false).apply()
@@ -304,7 +318,8 @@ class Fit3TileService : AppFreezeTileService() {
                         SAMSUNG_ACCESSORY_PACKAGE,
                         SAMSUNG_WEARABLE_PLUGIN,
                         targetPackage
-                    ) + if (SMART_FIT_PACKAGE in packageStates) listOf(SMART_FIT_PACKAGE) else emptyList()
+                    ) + (if (SMART_FIT_PACKAGE in packageStates) listOf(SMART_FIT_PACKAGE) else emptyList()) +
+                        (if (EUFY_LIFE_PACKAGE in packageStates) listOf(EUFY_LIFE_PACKAGE) else emptyList())
                     for (pkg in packagesToRestore) {
                         val state = packageStates[pkg]
                         if (state == null) {
@@ -593,6 +608,7 @@ class Fit3TileService : AppFreezeTileService() {
         private const val SAMSUNG_WEARABLE_PLUGIN = "com.samsung.wearable.fit3plugin"
         private const val SAMSUNG_ACCESSORY_PACKAGE = "com.samsung.accessory"
         private const val SMART_FIT_PACKAGE = "com.eokoe.smartfitcoach"
+        private const val EUFY_LIFE_PACKAGE = "com.oceanwing.smarthome"
         private const val SAMSUNG_ACCESSORY_SERVICE = "com.samsung.accessory/.services.SAFrameworkService"
         private const val CONNECT_ACTION = "com.samsung.android.watchmanager.ACTION_HM_REQUEST_CONNECT"
         private const val DISCONNECT_ACTION = "com.samsung.android.watchmanager.ACTION_HM_REQUEST_DISCONNECT"

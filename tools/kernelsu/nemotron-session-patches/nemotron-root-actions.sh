@@ -216,11 +216,19 @@ case "$action" in
     else
       cmd notification "$command" "$component" >/dev/null 2>&1; rc=$?
     fi
-    listeners=$(settings get secure enabled_notification_listeners)
     active=0
-    case ":$listeners:" in *":$component:"*) active=1;; esac
+    target=0; [ "$direction" = enable ] && target=1
+    n=0
+    while [ "$n" -lt 20 ]; do
+      listeners=$(settings get secure enabled_notification_listeners)
+      active=0
+      case ":$listeners:" in *":$component:"*) active=1;; esac
+      [ "$active" = "$target" ] && break
+      sleep 0.1
+      n=$((n + 1))
+    done
     printf '__NEMO_ROOT_NOTIFICATION_LISTENER__%s|%s\n' "$rc" "$active"
-    [ "$rc" -eq 0 ] && { [ "$direction" = enable ] && [ "$active" = 1 ] || [ "$direction" = disable ] && [ "$active" = 0 ]; }
+    [ "$rc" -eq 0 ] && [ "$active" = "$target" ]
     ;;
   airplane-get)
     [ "$#" -eq 0 ] || exit 2

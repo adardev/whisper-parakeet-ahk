@@ -92,7 +92,13 @@ class AndroidAutoTileService : AppFreezeTileService() {
             return
         }
         val enabled = !hidden
+        val wasEnabled = SecureStore.isAndroidAutoTileOn(this)
         SecureStore.setAndroidAutoTileOn(this, enabled)
+        if (wasEnabled && !enabled) {
+            // A stale tile refresh after a process restart must also tear down
+            // the media listener, even if onAfterFreeze was interrupted.
+            AutoAndroidAuto.setCarMediaBridgeEnabled(this, false)
+        }
         android.util.Log.d(TAG, "Confirmed Android Auto tile state: enabled=$enabled")
     }
 

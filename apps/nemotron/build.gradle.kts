@@ -53,8 +53,8 @@ android {
         applicationId = if (coreOnly) "com.nemotron.core" else "com.nemotron.voiceime2"
         minSdk = 29
         targetSdk = if (coreOnly) 33 else 35
-        versionCode = 18
-        versionName = "2.3"
+        versionCode = 19
+        versionName = "2.4"
     }
 
     buildTypes {

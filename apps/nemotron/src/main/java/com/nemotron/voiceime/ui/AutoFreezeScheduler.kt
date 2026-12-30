@@ -10,7 +10,9 @@ import com.nemotron.voiceime.dhizuku.RootShellManager
 object AutoFreezeScheduler {
 
     private const val TAG = "AutoFreezeScheduler"
-    private var receiver: AutoFreezeScreenReceiver? = null
+    @Volatile private var receiver: AutoFreezeScreenReceiver? = null
+
+    fun isRunning(): Boolean = receiver != null
 
     fun toggle(ctx: Context, enabled: Boolean) {
         if (enabled) start(ctx) else stop(ctx)
