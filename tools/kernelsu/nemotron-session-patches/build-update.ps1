@@ -23,7 +23,7 @@ if ($CoreApk) {
 $expected = '595f07cc6d48a5c2bfeb600d30c9ca1c3edb949c6ffb8fc4d083981034d8771b'
 $actual = (Get-FileHash -LiteralPath $CandidateApk -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected) { throw "Candidate hash mismatch: $actual" }
-$settingsExpected = 'cbf5c7163b3f63eff1832f5d36f8fdee9c7c808a48fc08b7967f667ae4a54dc1'
+$settingsExpected = '6da67d4c61ce2c8db9b52034c58dbba284ebdab195bf8834f9203c9e94fb0f0f'
 $settingsActual = (Get-FileHash -LiteralPath $SettingsCandidateApk -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($settingsActual -ne $settingsExpected) { throw "Settings candidate hash mismatch: $settingsActual" }
 $dialerExpected = 'f90284b44047fb60817cb2911fbb3cb1aba9ee009fa272db920827b8793e60e5'

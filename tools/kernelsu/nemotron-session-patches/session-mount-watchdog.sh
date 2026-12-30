@@ -7,7 +7,7 @@ PATH=/system/bin:/system/xbin:/vendor/bin
 export PATH
 log() { echo "$(date '+%F %T') session_mount_watchdog $*" >> "$LOG"; }
 
-settings_hash=cbf5c7163b3f63eff1832f5d36f8fdee9c7c808a48fc08b7967f667ae4a54dc1
+settings_hash=6da67d4c61ce2c8db9b52034c58dbba284ebdab195bf8834f9203c9e94fb0f0f
 dialer_hash=f90284b44047fb60817cb2911fbb3cb1aba9ee009fa272db920827b8793e60e5
 last_zyg=''
 

@@ -83,7 +83,7 @@ if prepare "$keyboard" ca1bf8a41d7b6af7387296d400b56b3378b241773709ca455423b29c3
  sh "$MODDIR/honeyboard-control.sh" enable >> "$LOG" 2>&1 || log keyboard_failed
 fi
 settings=nemotron-settings-app-filter-v2-private-dns-lock.apk
-if prepare "$settings" cbf5c7163b3f63eff1832f5d36f8fdee9c7c808a48fc08b7967f667ae4a54dc1; then
+if prepare "$settings" 6da67d4c61ce2c8db9b52034c58dbba284ebdab195bf8834f9203c9e94fb0f0f; then
  sh "$MODDIR/settings-app-filter-control.sh" enable >> "$LOG" 2>&1 || log settings_filter_failed
 fi
 dialer=nemotron-samsung-dialer-fullscreen.apk

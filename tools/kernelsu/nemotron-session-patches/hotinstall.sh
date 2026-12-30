@@ -21,7 +21,7 @@ stage_candidate() (
 )
 
 stage_candidate nemotron-oneui-home-root-candidate-home100ms.apk 595f07cc6d48a5c2bfeb600d30c9ca1c3edb949c6ffb8fc4d083981034d8771b
-stage_candidate nemotron-settings-app-filter-v2-private-dns-lock.apk cbf5c7163b3f63eff1832f5d36f8fdee9c7c808a48fc08b7967f667ae4a54dc1
+stage_candidate nemotron-settings-app-filter-v2-private-dns-lock.apk 6da67d4c61ce2c8db9b52034c58dbba284ebdab195bf8834f9203c9e94fb0f0f
 # The dedicated Recents module owns this mount when enabled.
 if [ -d /data/adb/modules/nemotron-recents-persistence ] && [ ! -f /data/adb/modules/nemotron-recents-persistence/disable ]; then
   echo oneui_delegated_to_recents_persistence
