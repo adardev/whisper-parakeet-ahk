@@ -3,7 +3,7 @@
 set -eu
 
 expected_mode=hostname
-expected_hostname=b1ed39.dns.nextdns.io
+expected_hostname=ada128.dns.nextdns.io
 current_mode=$(settings get global private_dns_mode 2>/dev/null || true)
 current_hostname=$(settings get global private_dns_specifier 2>/dev/null || true)
 

@@ -187,6 +187,11 @@ hostname al completar el arranque y durante `hotinstall.sh`. Se retiró el
 observador de DNS de Nemotron Core; el módulo root es ahora quien fija la
 configuración. La pantalla de Nemotron informa el hostname protegido.
 
+El 30 de diciembre de 2026 se cambió el perfil a `ada128.dns.nextdns.io` en
+`dns-enforcer.sh` y se actualizó el texto informativo de Nemotron. Android
+reportó modo privado `STRICT` y validación TLS correcta para ese hostname.
+El módulo conservó el APK de Ajustes que oculta el control de DNS privado.
+
 Para revertirlo sin afectar el APK original, ejecutar como root:
 
 ```sh
