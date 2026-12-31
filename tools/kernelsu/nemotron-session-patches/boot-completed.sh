@@ -75,7 +75,7 @@ if [ -d /data/adb/modules/nemotron-recents-persistence ] \
   # This dedicated KernelSU module owns the first-page lock candidate. Do not
   # race it with the separate home100ms APK over the same system target.
   log oneui_delegated_to_recents_persistence
-elif prepare "$oneui" 595f07cc6d48a5c2bfeb600d30c9ca1c3edb949c6ffb8fc4d083981034d8771b; then
+elif prepare "$oneui" 6dfa729aa46105b7aabddab3c40d25e7d2d2265a2937ba4a308434b894816fb6; then
   sh "$MODDIR/oneui-control.sh" enable >> "$LOG" 2>&1 || log oneui_failed
 fi
 keyboard=nemotron-honeyboard-root-candidate-waveform.apk

@@ -110,8 +110,10 @@
     goto :done
 
     :hide
-    const/4 v0, 0x0
-    invoke-static {p0, v0}, Lcom/nemotron/oneui/compat/HomeOnlyStatusBar;->setImmersivePolicy(Landroid/content/Context;Z)V
+    # Home state notifications can lag the activity transition by a frame or
+    # more. Do not revoke the stable Home exception here: onPause and the
+    # external-app gesture hook revoke it when Home actually leaves the screen.
+    # A stale animation callback after Home settles must not hide the bar again.
 
     :done
     return-void

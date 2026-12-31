@@ -4,7 +4,7 @@ LOG=/data/local/tmp/nemotron-recents-persistence.log
 LOCK=/data/local/tmp/nemotron-recents-persistence.lock
 TARGET=/system/priv-app/TouchWizHome_2017/TouchWizHome_2017.apk
 SOURCE="$MODDIR/oneui-home-lock-first-page-20261201.apk"
-EXPECTED=3021a6e55ced80be2e7e5c2e06af945aca811a4094df5f4e0d9550a5d56e76c1
+EXPECTED=6dfa729aa46105b7aabddab3c40d25e7d2d2265a2937ba4a308434b894816fb6
 STOCK=b97823026a11786674f49ab0b763b055a539426e6f1221d5d54a8e93a18d9da1
 PATH=/system/bin:/system/xbin:/vendor/bin
 export PATH

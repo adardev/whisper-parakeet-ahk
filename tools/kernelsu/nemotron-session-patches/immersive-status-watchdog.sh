@@ -30,6 +30,9 @@ while :; do
     if [ "$desired" = "$DEFAULT" ] && [ "$current" = "$DEFAULT" ]; then
       resumed=$(dumpsys activity activities 2>/dev/null | grep -m 1 'topResumedActivity=ActivityRecord{' || true)
       case "$resumed" in
+        # The stock Samsung HOME activity resolves as .Launcher on this A54.
+        # Keep compatibility with the integrated alias used by older builds.
+        *'com.sec.android.app.launcher/.Launcher'*) ;;
         *'com.sec.android.app.launcher/.activities.LauncherActivity'*) ;;
         *'topResumedActivity=ActivityRecord{'*' u0 '*'/'*)
           if [ -f "$ENABLED" ] && [ "$(settings get global policy_control 2>/dev/null)" = "$DEFAULT" ]; then

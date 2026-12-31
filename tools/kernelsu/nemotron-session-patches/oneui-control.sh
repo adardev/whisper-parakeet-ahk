@@ -5,7 +5,7 @@ set -eu
 pkg=com.sec.android.app.launcher
 source=/data/local/tmp/nemotron-oneui-home-root-candidate-home100ms.apk
 source_name=nemotron-oneui-home-root-candidate-home100ms.apk
-candidate_hash=595f07cc6d48a5c2bfeb600d30c9ca1c3edb949c6ffb8fc4d083981034d8771b
+candidate_hash=6dfa729aa46105b7aabddab3c40d25e7d2d2265a2937ba4a308434b894816fb6
 original_hash=b97823026a11786674f49ab0b763b055a539426e6f1221d5d54a8e93a18d9da1
 marker=/data/local/tmp/nemotron-oneui-home.target
 

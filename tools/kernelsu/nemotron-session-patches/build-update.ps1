@@ -20,7 +20,7 @@ if ($CoreApk) {
         throw 'CoreApk must be a com.nemotron.core APK.'
     }
 }
-$expected = '595f07cc6d48a5c2bfeb600d30c9ca1c3edb949c6ffb8fc4d083981034d8771b'
+$expected = '6dfa729aa46105b7aabddab3c40d25e7d2d2265a2937ba4a308434b894816fb6'
 $actual = (Get-FileHash -LiteralPath $CandidateApk -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected) { throw "Candidate hash mismatch: $actual" }
 $settingsExpected = '6da67d4c61ce2c8db9b52034c58dbba284ebdab195bf8834f9203c9e94fb0f0f'
