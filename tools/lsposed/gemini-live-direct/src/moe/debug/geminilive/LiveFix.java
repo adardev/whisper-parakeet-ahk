@@ -12,6 +12,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Parcelable;
 import android.os.SystemClock;
+import android.view.View;
 import android.view.WindowManager;
 
 import java.lang.ref.WeakReference;
@@ -64,6 +65,7 @@ public final class LiveFix implements IXposedHookLoadPackage {
 
     private static final long SPOOF_MS = 10000L;
     private static final long CONFIG_REFRESH_MS = 1000L;
+    private static final long LIVE_STARTUP_GUARD_MS = 3500L;
     // Observed from Android Auto on the SM-A546E when the wheel voice button
     // is held. This event enters MainActivity without an action string.
     private static final int AA_LONG_PRESS_TRIGGER_TYPE = 14;
@@ -163,6 +165,7 @@ public final class LiveFix implements IXposedHookLoadPackage {
                             liveActive = true;
                             liveActivity = new WeakReference<>(activity);
                             exitScheduled = false;
+                            applyImmersiveLive(activity);
                         }
                         maybeShowOverKeyguard(activity, intent);
                     } catch (Throwable t) {
@@ -186,6 +189,7 @@ public final class LiveFix implements IXposedHookLoadPackage {
                             }
                             liveActive = true;
                             liveActivity = new WeakReference<>(activity);
+                            applyImmersiveLive(activity);
                         }
                         maybeShowOverKeyguard(activity, intent);
                     } catch (Throwable t) {
@@ -225,6 +229,12 @@ public final class LiveFix implements IXposedHookLoadPackage {
                     }
                     try {
                         if (liveActive) {
+                            long activeFor = SystemClock.uptimeMillis() - liveStartedAt;
+                            if (liveStartedAt != 0L && activeFor < LIVE_STARTUP_GUARD_MS) {
+                                XposedBridge.log(TAG + "ignoring repeated car long press during Live startup; activeFor="
+                                        + activeFor + "ms");
+                                return;
+                            }
                             closeLiveFromCar(activity);
                             return;
                         }
@@ -355,6 +365,24 @@ public final class LiveFix implements IXposedHookLoadPackage {
                         | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
     }
 
+    /** Keep the phone-side Live surface edge-to-edge and hide the system bars. */
+    private static void applyImmersiveLive(Activity activity) {
+        try {
+            activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            View decor = activity.getWindow().getDecorView();
+            int flags = decor.getSystemUiVisibility();
+            flags |= View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            decor.setSystemUiVisibility(flags);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "immersive Live bars failed: " + t);
+        }
+    }
+
     private static void hookKeyguard(ClassLoader cl) {
         try {
             Class<?> keyguard = XposedHelpers.findClass("android.app.KeyguardManager", cl);
@@ -430,8 +458,8 @@ public final class LiveFix implements IXposedHookLoadPackage {
             XposedBridge.hookAllMethods(liveService, "onDestroy", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    liveActive = false;
                     handleLiveEnded();
+                    liveActive = false;
                 }
             });
         } catch (Throwable t) {
@@ -441,7 +469,7 @@ public final class LiveFix implements IXposedHookLoadPackage {
 
     private static void handleLiveEnded() {
         try {
-            if (!autoExitEnabled()) {
+            if (!autoExitEnabled() || !liveActive) {
                 return;
             }
             long now = SystemClock.uptimeMillis();

@@ -8,6 +8,11 @@ la actividad de Live. El toque corto y el doble toque siguen la ruta normal de
 Gemini. Si el teléfono no está proyectando a un auto, el hook no intercepta la
 voz.
 
+Se ignoran eventos largos repetidos durante los primeros 3,5 segundos de la
+sesión para que una repetición del head unit durante el arranque no cierre Live.
+En la pantalla de Live del teléfono, el módulo oculta las barras del sistema en
+modo inmersivo para aprovechar el alto disponible.
+
 La detección usa el proveedor descrito por `CarConnection` de Android for Cars;
 no usa el modo UI de auto, que Android Auto no cambia en Android 12 o superior.
 El bloqueo del teléfono respeta la opción AutoAuth: si está apagada, un evento
