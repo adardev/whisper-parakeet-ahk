@@ -45,7 +45,9 @@ La versión 2.3 amplía el diagnóstico para registrar los nombres de campos de
 los `Bundle` de `CarAssistantEvent` y `VoiceSessionConfig`, junto con sus
 valores numéricos y booleanos. Omite texto y contenido serializado. Esto permite
 comprobar si la interfaz de coche transmite estado o duración de tecla antes de
-redirigir una pulsación física a Live.
+redirigir una pulsación física a Live. Si el `Bundle` contiene un `KeyEvent`, el
+registro también captura código, acción, repetición, indicador de pulsación
+larga y marcas de tiempo; nunca el contenido de voz.
 
 En Google 17.74.18, el proceso de la interfaz de Gemini para el auto incluye
 un manejador de evento `openConversationMode`: el flujo de `akxh.invokeSuspend`

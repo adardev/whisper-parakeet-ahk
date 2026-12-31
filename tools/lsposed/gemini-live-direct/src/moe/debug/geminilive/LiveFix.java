@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.Parcelable;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.KeyEvent;
 import android.view.WindowManager;
 
 import java.lang.ref.WeakReference;
@@ -155,6 +156,10 @@ public final class LiveFix implements IXposedHookLoadPackage {
 
     /** Log only key names and primitive fields; never text or serialized content. */
     private static String describeBundle(Bundle bundle) {
+        return describeBundle(bundle, 0);
+    }
+
+    private static String describeBundle(Bundle bundle, int depth) {
         if (bundle == null) return "[]";
         StringBuilder out = new StringBuilder("{");
         boolean first = true;
@@ -169,7 +174,17 @@ public final class LiveFix implements IXposedHookLoadPackage {
                 continue;
             }
             out.append(key).append('=');
-            if (value instanceof Integer || value instanceof Long
+            if (value instanceof KeyEvent) {
+                KeyEvent event = (KeyEvent) value;
+                out.append("KeyEvent{code=").append(event.getKeyCode())
+                        .append(", action=").append(event.getAction())
+                        .append(", repeat=").append(event.getRepeatCount())
+                        .append(", longPress=").append(event.isLongPress())
+                        .append(", downTime=").append(event.getDownTime())
+                        .append(", eventTime=").append(event.getEventTime()).append('}');
+            } else if (value instanceof Bundle && depth < 2) {
+                out.append(describeBundle((Bundle) value, depth + 1));
+            } else if (value instanceof Integer || value instanceof Long
                     || value instanceof Boolean || value instanceof Float
                     || value instanceof Double) {
                 out.append(value);
