@@ -274,6 +274,6 @@ The user reports that the Amazon Verification conversation appears briefly and t
 
 The 0.92 cold-start capture still omitted Amazon from the normal Chats list despite the broadened JID check. The native query was still narrowed to `ONE_ON_ONE_FILTER` before that check ran. Chats now queries `ALL_FILTER` and then removes only group JIDs at the list boundary; Groups remains on `GROUP_FILTER`. Version 0.93 was cold-started and captured: the Amazon Verification row was present at both the 2-second and 6-second hierarchy checks and remained visible in the recording after the list refreshed. The magnifier was also present in both checks. The message itself was not opened.
 
-### Version 0.95: outline floating pills and include verified badge (2026-12-31)
+### Version 0.96: outline composer capsule (2026-12-31)
 
-The verified business checkmark is a compound drawable on the conversation title. The custom capsule previously measured only the text line, so the badge could protrude beyond its painted surface. The capsule now includes the title's end drawable edge when calculating its right boundary. Home and conversation capsules now use the same subtle 1 px outline as the floating navigation bar; the home search pill and admin notice pill receive the same outline. Message bubbles and unrelated controls are unchanged.
+The bottom message composer capsule now gets the same subtle 1 px outline as the floating navigation bar. The outline is drawn in the composer's overlay, so its native fill, controls, and input behavior remain unchanged. The conversation header already has this outline, including enough width for the verified badge. Message bubbles and unrelated controls are unchanged.

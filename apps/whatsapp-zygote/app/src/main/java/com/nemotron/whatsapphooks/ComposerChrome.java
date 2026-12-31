@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.content.res.ColorStateList;
 import android.view.View;
@@ -21,6 +22,7 @@ final class ComposerChrome {
         View actionButton=find(root,"conversation_entry_action_button");
         if (!(attach instanceof ImageView) || !(emoji instanceof ImageView)
                 || attach.getParent()!=emoji.getParent()) return;
+        if (attach.getParent() instanceof View) addComposerOutline((View)attach.getParent());
         if (camera!=null && camera.getVisibility()!=View.GONE) camera.setVisibility(View.GONE);
         boolean recordingButton=microphone!=null && microphone.getVisibility()==View.VISIBLE;
         for (View target:new View[]{microphone,sendContainer,actionButton}) {
@@ -51,6 +53,36 @@ final class ComposerChrome {
     private static View find(View root,String name) {
         int id=root.getResources().getIdentifier(name,"id",root.getContext().getPackageName());
         return id==0?null:root.findViewById(id);
+    }
+
+    private static void addComposerOutline(View composer) {
+        if (XposedHelpers.getAdditionalInstanceField(composer,"nemotron.composer.outline")!=null) return;
+        OutlineDrawable outline=new OutlineDrawable();
+        composer.getOverlay().add(outline);
+        XposedHelpers.setAdditionalInstanceField(composer,"nemotron.composer.outline",outline);
+        outline.setBounds(0,0,composer.getWidth(),composer.getHeight());
+        composer.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom) ->
+                outline.setBounds(0,0,right-left,bottom-top));
+    }
+
+    private static final class OutlineDrawable extends Drawable {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF bounds=new RectF();
+        OutlineDrawable() {
+            paint.setColor(0x1fffffff);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1f);
+        }
+        @Override public void draw(Canvas canvas) {
+            android.graphics.Rect rect=getBounds();
+            bounds.set(rect);
+            bounds.inset(0.5f,0.5f);
+            float radius=bounds.height()/2f;
+            canvas.drawRoundRect(bounds,radius,radius,paint);
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     private static final class PlusDrawable extends Drawable {
