@@ -1,27 +1,27 @@
 # Gemini Live directo desde Android Auto
 
 Módulo LSPosed limitado al proceso de Google. Durante una proyección Android
-Auto (`CarConnectionState=2`), deja `VOICE_ASSIST` en Gemini normal y redirige
-`VOICE_COMMAND` a Gemini Live. Esto permite separar el toque normal del evento
-de voz manos libres/mantenido cuando el estéreo los entrega como acciones
-distintas. Ya no convierte en Live cualquier pantalla de voz con `triggerType=3`.
-Si el teléfono no está proyectando a un auto, ambos eventos siguen el flujo
-normal de Google.
+Auto (`CarConnectionState=2`), deja intacto el toque corto y redirige a Gemini
+Live el evento largo observado en el A54 (`triggerType=14`, sin action string)
+o `VOICE_COMMAND`. Una segunda pulsación larga mientras Live sigue activo cierra
+la actividad de Live. El toque corto y el doble toque siguen la ruta normal de
+Gemini. Si el teléfono no está proyectando a un auto, el hook no intercepta la
+voz.
 
 La detección usa el proveedor descrito por `CarConnection` de Android for Cars;
 no usa el modo UI de auto, que Android Auto no cambia en Android 12 o superior.
-Tampoco omite el bloqueo del teléfono. Si el teléfono está bloqueado, la
-redirección se cancela.
+El bloqueo del teléfono respeta la opción AutoAuth: si está apagada, un evento
+de voz con el teléfono bloqueado no abre Live; si está encendida, se conserva
+el flujo de autenticación configurado para Live.
 
 Google 17.74.18.ve.arm64 en SM-A546E conserva las clases internas necesarias
 para construir la ruta de Live (`MainActivity` y
-`RobinRouterArgs$FullScreen$ConversationMode`). La acción de voz estándar del
-teléfono con proyección desconectada permanece en su flujo normal. El evento
-concreto del botón del volante debe validarse con el head unit conectado. Si el
-estéreo manda el toque corto y la pulsación larga con el mismo intent, una
-modificación en el teléfono no puede distinguir cuánto se sostuvo el botón; en
-ese caso hace falta una asignación separada del estéreo. El módulo registra
-acción, `triggerType` y estado de proyección en el log de LSPosed.
+`RobinRouterArgs$FullScreen$ConversationMode`). En un registro anterior del
+A54, el botón llegó a Google como `triggerType=14` con `CarConnectionState=2`;
+la nueva ruta usa ese dato. La validación física de toque corto, toque largo,
+doble toque y segundo toque con Live activo sigue pendiente de hacer con el
+head unit conectado. El módulo registra acción, `triggerType` y estado de
+proyección en el log de LSPosed.
 
 ## Build
 

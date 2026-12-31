@@ -64,6 +64,9 @@ public final class LiveFix implements IXposedHookLoadPackage {
 
     private static final long SPOOF_MS = 10000L;
     private static final long CONFIG_REFRESH_MS = 1000L;
+    // Observed from Android Auto on the SM-A546E when the wheel voice button
+    // is held. This event enters MainActivity without an action string.
+    private static final int AA_LONG_PRESS_TRIGGER_TYPE = 14;
 
     private static volatile long spoofUntil = 0L;
     private static volatile long liveStartedAt = 0L;
@@ -191,42 +194,44 @@ public final class LiveFix implements IXposedHookLoadPackage {
                 }
             });
 
-            XposedBridge.hookAllMethods(activityClass, "onPause", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    Activity activity = (Activity) param.thisObject;
-                    if (activity.getClass().getName().contains(MAIN_ACTIVITY)) {
-                        liveActive = false;
-                    }
-                }
-            });
         } catch (Throwable t) {
             XposedBridge.log(TAG + "activity hooks failed: " + t);
         }
     }
 
-    /** Route a distinct hands-free voice-command event into Gemini Live.
-     * VOICE_ASSIST remains untouched so a short press opens normal Gemini.
+    /** Route the observed Android Auto long-press event into Gemini Live.
+     * Short presses and the normal Gemini path remain untouched.
      */
     private static void maybeLaunchLiveFromVoiceCommand(final Activity activity,
                                                         final Intent voiceIntent) {
         try {
             if (!defaultLiveEnabled() || voiceIntent == null
-                    || !isVoiceCommandAction(voiceIntent.getAction())
-                    || !isAndroidAutoConnected(activity)
-                    || isLocked(activity)) {
+                    || !isCarLongPress(voiceIntent)
+                    || !isAndroidAutoConnected(activity)) {
+                return;
+            }
+            final boolean allowLocked = autoAuthEnabled();
+            if (isLocked(activity) && !allowLocked) {
+                XposedBridge.log(TAG + "Android Auto long press ignored while locked; AutoAuth disabled");
                 return;
             }
             new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
                 @Override
                 public void run() {
                     if (activity.isFinishing() || activity.isDestroyed()
-                            || !isAndroidAutoConnected(activity) || isLocked(activity)) {
+                            || !isAndroidAutoConnected(activity)
+                            || (isLocked(activity) && !allowLocked)) {
                         return;
                     }
                     try {
+                        if (liveActive) {
+                            closeLiveFromCar(activity);
+                            return;
+                        }
                         activity.startActivity(buildLiveIntent(activity, voiceIntent));
                         activity.finish();
+                        XposedBridge.log(TAG + "Android Auto long press routed to Gemini Live; triggerType="
+                                + voiceIntent.getIntExtra("triggerType", -1));
                     } catch (Throwable t) {
                         XposedBridge.log(TAG + "voice-command to Live failed: " + t);
                     }
@@ -234,6 +239,28 @@ public final class LiveFix implements IXposedHookLoadPackage {
             }, 120L);
         } catch (Throwable t) {
             XposedBridge.log(TAG + "voice-command routing failed: " + t);
+        }
+    }
+
+    private static boolean isCarLongPress(Intent intent) {
+        return isVoiceCommandAction(intent.getAction())
+                || intent.getIntExtra("triggerType", -1) == AA_LONG_PRESS_TRIGGER_TYPE;
+    }
+
+    /** A further long press ends the current Live task instead of reopening it. */
+    private static void closeLiveFromCar(Activity voiceActivity) {
+        Activity currentLive = liveActivity.get();
+        try {
+            XposedBridge.log(TAG + "Android Auto long press while Live is active; closing Live");
+            if (currentLive != null && !currentLive.isFinishing() && !currentLive.isDestroyed()) {
+                currentLive.finishAndRemoveTask();
+            }
+            if (currentLive != voiceActivity && !voiceActivity.isFinishing()
+                    && !voiceActivity.isDestroyed()) {
+                voiceActivity.finish();
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "closing Live from car failed: " + t);
         }
     }
 
@@ -392,9 +419,18 @@ public final class LiveFix implements IXposedHookLoadPackage {
     private static void hookLiveService(ClassLoader cl) {
         try {
             Class<?> liveService = XposedHelpers.findClass(LIVE_SERVICE, cl);
+            XposedBridge.hookAllMethods(liveService, "onCreate", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    liveStartedAt = SystemClock.uptimeMillis();
+                    liveActive = true;
+                    XposedBridge.log(TAG + "LiveService started");
+                }
+            });
             XposedBridge.hookAllMethods(liveService, "onDestroy", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
+                    liveActive = false;
                     handleLiveEnded();
                 }
             });
@@ -405,7 +441,7 @@ public final class LiveFix implements IXposedHookLoadPackage {
 
     private static void handleLiveEnded() {
         try {
-            if (!autoExitEnabled() || !liveActive) {
+            if (!autoExitEnabled()) {
                 return;
             }
             long now = SystemClock.uptimeMillis();
