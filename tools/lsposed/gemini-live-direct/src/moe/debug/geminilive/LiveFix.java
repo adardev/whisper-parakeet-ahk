@@ -69,9 +69,6 @@ public final class LiveFix implements IXposedHookLoadPackage {
     private static final long SPOOF_MS = 10000L;
     private static final long CONFIG_REFRESH_MS = 1000L;
     private static final long LIVE_STARTUP_GUARD_MS = 3500L;
-    // An observed Google entry point; its relationship to the physical wheel
-    // button is not established. Car voice may use a separate service.
-    private static final int AA_LONG_PRESS_TRIGGER_TYPE = 14;
 
     private static volatile long spoofUntil = 0L;
     private static volatile long liveStartedAt = 0L;
@@ -348,8 +345,9 @@ public final class LiveFix implements IXposedHookLoadPackage {
     }
 
     private static boolean isCarLongPress(Intent intent) {
-        return isVoiceCommandAction(intent.getAction())
-                || intent.getIntExtra("triggerType", -1) == AA_LONG_PRESS_TRIGGER_TYPE;
+        // triggerType=14 also occurs for phone launches and was never observed
+        // at the real steering-wheel entry point. Do not redirect it.
+        return isVoiceCommandAction(intent.getAction());
     }
 
     /** A further long press ends the current Live task instead of reopening it. */

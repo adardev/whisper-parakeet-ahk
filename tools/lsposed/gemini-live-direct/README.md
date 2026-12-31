@@ -2,7 +2,7 @@
 
 Módulo LSPosed limitado al proceso de Google. Durante una proyección Android
 Auto (`CarConnectionState=2`), intenta redirigir a Gemini Live eventos
-`triggerType=14` o `VOICE_COMMAND`. Una segunda pulsación de ese tipo mientras Live sigue activo cierra
+`VOICE_COMMAND`. Una segunda pulsación de ese tipo mientras Live sigue activo cierra
 la actividad de Live. El toque corto y el doble toque siguen la ruta normal de
 Gemini. Si el teléfono no está proyectando a un auto, el hook no intercepta la
 voz.
@@ -23,7 +23,8 @@ para construir la ruta de Live (`MainActivity` y
 `RobinRouterArgs$FullScreen$ConversationMode`). En un registro anterior del
 A54, se registró `triggerType=14` con `CarConnectionState=2`, pero una prueba
 real del botón el 31 de diciembre abrió GhostActivity sin que esa ruta se
-ejecutara. No está demostrado que identifique la pulsación larga del volante.
+ejecutara. `triggerType=14` también aparece al abrir Gemini en el teléfono;
+por eso no se redirige, hasta identificar el evento real del volante.
 La validación física de toque corto, toque largo,
 doble toque y segundo toque con Live activo sigue pendiente de hacer con el
 head unit conectado. El módulo registra acción, `triggerType` y estado de
