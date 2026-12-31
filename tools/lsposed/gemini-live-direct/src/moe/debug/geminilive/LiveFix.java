@@ -110,7 +110,9 @@ public final class LiveFix implements IXposedHookLoadPackage {
                         if (config == null || !config.getClass().getName().equals(
                                 "com.google.android.gearhead.sdk.assistant.VoiceSessionConfig")) return;
                         int trigger = XposedHelpers.getIntField(config, "f");
-                        XposedBridge.log(TAG + "car voice session trigger=" + trigger);
+                        Bundle data = (Bundle) XposedHelpers.getObjectField(config, "h");
+                        XposedBridge.log(TAG + "car voice session trigger=" + trigger
+                                + "; metadata=" + describeBundle(data));
                     } catch (Throwable t) {
                         XposedBridge.log(TAG + "car trigger unavailable: " + t.getClass().getSimpleName());
                     }
@@ -120,7 +122,10 @@ public final class LiveFix implements IXposedHookLoadPackage {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
                     if (param.args.length > 0 && param.args[0] instanceof Integer) {
-                        XposedBridge.log(TAG + "car voice request trigger=" + param.args[0]);
+                        Bundle data = param.args.length > 1 && param.args[1] instanceof Bundle
+                                ? (Bundle) param.args[1] : null;
+                        XposedBridge.log(TAG + "car voice request trigger=" + param.args[0]
+                                + "; metadata=" + describeBundle(data));
                     }
                 }
             });
@@ -134,7 +139,8 @@ public final class LiveFix implements IXposedHookLoadPackage {
                                 "com.google.android.gearhead.sdk.assistant.CarAssistantEvent")) return;
                         XposedBridge.log(TAG + "car assistant event type="
                                 + XposedHelpers.getIntField(event, "a") + "; reason="
-                                + XposedHelpers.getIntField(event, "c"));
+                                + XposedHelpers.getIntField(event, "c") + "; metadata="
+                                + describeBundle((Bundle) XposedHelpers.getObjectField(event, "d")));
                     } catch (Throwable t) {
                         XposedBridge.log(TAG + "car assistant event unavailable: "
                                 + t.getClass().getSimpleName());
@@ -145,6 +151,35 @@ public final class LiveFix implements IXposedHookLoadPackage {
         } catch (Throwable ignored) {
             // The controller is obfuscated and may not exist in other versions.
         }
+    }
+
+    /** Log only key names and primitive fields; never text or serialized content. */
+    private static String describeBundle(Bundle bundle) {
+        if (bundle == null) return "[]";
+        StringBuilder out = new StringBuilder("{");
+        boolean first = true;
+        for (String key : bundle.keySet()) {
+            if (!first) out.append(", ");
+            first = false;
+            Object value;
+            try {
+                value = bundle.get(key);
+            } catch (Throwable ignored) {
+                out.append(key).append("=<unreadable>");
+                continue;
+            }
+            out.append(key).append('=');
+            if (value instanceof Integer || value instanceof Long
+                    || value instanceof Boolean || value instanceof Float
+                    || value instanceof Double) {
+                out.append(value);
+            } else if (value == null) {
+                out.append("null");
+            } else {
+                out.append('<').append(value.getClass().getSimpleName()).append('>');
+            }
+        }
+        return out.append('}').toString();
     }
 
     /** Log only event metadata, never transcript or serialized event contents. */

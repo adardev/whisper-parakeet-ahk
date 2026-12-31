@@ -41,6 +41,11 @@ En la versión inspeccionada, el registro de analítica de `mtf.G` clasifica los
 disparadores 2, 3 y 11 como botón físico y el 1 como toque en el micrófono.
 En la sesión real se observaron 3 y 1. Esto identifica su origen general, no
 demuestra si una pulsación breve y una larga llegan como eventos distintos.
+La versión 2.3 amplía el diagnóstico para registrar los nombres de campos de
+los `Bundle` de `CarAssistantEvent` y `VoiceSessionConfig`, junto con sus
+valores numéricos y booleanos. Omite texto y contenido serializado. Esto permite
+comprobar si la interfaz de coche transmite estado o duración de tecla antes de
+redirigir una pulsación física a Live.
 
 En Google 17.74.18, el proceso de la interfaz de Gemini para el auto incluye
 un manejador de evento `openConversationMode`: el flujo de `akxh.invokeSuspend`
