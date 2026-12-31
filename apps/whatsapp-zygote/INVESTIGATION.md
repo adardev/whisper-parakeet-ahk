@@ -221,3 +221,7 @@ A 59.94 fps screen recording of repeated Chats/Groups taps and horizontal swipes
 ### Version 0.79: extend toolbar settle window (2026-12-31)
 
 The first post-fix capture still contained short missing-action intervals around rapid pager transitions. Increased the deferred hide window from 140 to 500 ms so a transient page/index change cannot remove the shared search action before the toolbar and pager settle. Chats and Groups still cancel the pending hide immediately. Validate with repeated navigation-only recordings before treating this as resolved.
+
+### Version 0.80: keep one search action across Chats/Groups (2026-12-31)
+
+The user reports the magnifier still blinks after version 0.79. Source review found that the native WhatsApp search view was suppressed only on Groups while the stable custom toolbar action was present on both Chats and Groups. Version 0.80 suppresses the native copy on both pager pages, leaving the same custom toolbar action in place through the swipe. This is a source-based diagnosis; the device is currently absent from ADB, so on-device capture and confirmation remain outstanding.

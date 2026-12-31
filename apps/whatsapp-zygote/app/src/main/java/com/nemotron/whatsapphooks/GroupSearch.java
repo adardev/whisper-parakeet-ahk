@@ -38,7 +38,13 @@ final class GroupSearch {
         if (!NativePages.enabled || homeSearchId==0 || view.getId()!=homeSearchId || homePagerId==0) return false;
         View pager=view.getRootView().findViewById(homePagerId);
         if (pager==null || !"com.whatsapp.home.ui.TabsPager".equals(pager.getClass().getName())) return false;
-        try { return Integer.valueOf(1).equals(XposedHelpers.callMethod(pager,"getCurrentItem")); }
+        try {
+            int position=(Integer)XposedHelpers.callMethod(pager,"getCurrentItem");
+            // The stable toolbar action below replaces this native view on both
+            // conversation pages. Letting WhatsApp toggle its native copy during
+            // a swipe makes the magnifier blink even while our action is present.
+            return position==0 || position==1;
+        }
         catch (RuntimeException ignored) { return false; }
     }
     static void suppressDuplicateHomeSearch(View view) {
