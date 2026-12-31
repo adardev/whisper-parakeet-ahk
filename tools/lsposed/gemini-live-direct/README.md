@@ -37,6 +37,10 @@ reales para conocer su significado. También registra los valores numéricos del
 evento `CarAssistantEvent` antes de iniciar la sesión. No registra contenido de
 voz ni mensajes.
 La clase está ofuscada y puede cambiar con una actualización de Android Auto.
+En la versión inspeccionada, el registro de analítica de `mtf.G` clasifica los
+disparadores 2, 3 y 11 como botón físico y el 1 como toque en el micrófono.
+En la sesión real se observaron 3 y 1. Esto identifica su origen general, no
+demuestra si una pulsación breve y una larga llegan como eventos distintos.
 
 En Google 17.74.18, el proceso de la interfaz de Gemini para el auto incluye
 un manejador de evento `openConversationMode`: el flujo de `akxh.invokeSuspend`
