@@ -209,6 +209,7 @@ final class HomeChrome {
                 GradientDrawable shape=new GradientDrawable();
                 shape.setColor(0xff000000);
                 shape.setCornerRadius(dp(inner,32));
+                shape.setStroke(1,0x1fffffff);
                 opaque=new RippleDrawable(ColorStateList.valueOf(0x22ffffff),shape,null);
                 XposedHelpers.setAdditionalInstanceField(inner,"nemotron.home.opaque.search",opaque);
             }
@@ -248,6 +249,7 @@ final class HomeChrome {
         final ViewGroup toolbar;
         final View header,container;
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint borderPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
         final RectF bounds=new RectF();
         Drawable nativeBackground,headerBackground,containerBackground;
         float nativeElevation;
@@ -259,6 +261,9 @@ final class HomeChrome {
         Chrome(ViewGroup toolbar,View header,View container) {
             this.toolbar=toolbar; this.header=header; this.container=container;
             paint.setColor(0xff000000);
+            borderPaint.setColor(0x1fffffff);
+            borderPaint.setStyle(Paint.Style.STROKE);
+            borderPaint.setStrokeWidth(1f);
         }
 
         void apply() {
@@ -345,6 +350,9 @@ final class HomeChrome {
             if (right<=left || height<=0) return;
             bounds.set(left,top,right,top+height);
             canvas.drawRoundRect(bounds,height/2f,height/2f,paint);
+            RectF borderBounds=new RectF(bounds);
+            borderBounds.inset(0.5f,0.5f);
+            canvas.drawRoundRect(borderBounds,height/2f,height/2f,borderPaint);
         }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
         @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }

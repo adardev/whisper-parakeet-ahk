@@ -372,7 +372,7 @@ final class ConversationChrome {
     private static void setPillBackground(View view,int color,float radius) {
         Object saved=XposedHelpers.getAdditionalInstanceField(view,"nemotron.notice.background");
         GradientDrawable bg=saved instanceof GradientDrawable?(GradientDrawable)saved:new GradientDrawable();
-        bg.setColor(color); bg.setCornerRadius(radius);
+        bg.setColor(color); bg.setCornerRadius(radius); bg.setStroke(1,0x1fffffff);
         if (!(saved instanceof GradientDrawable)) XposedHelpers.setAdditionalInstanceField(view,"nemotron.notice.background",bg);
         if (view.getBackground()!=bg) view.setBackground(bg);
     }
@@ -541,12 +541,16 @@ final class ConversationChrome {
         Drawable navigationIcon;
         Object originalDividerVisibility;
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final RectF bounds = new RectF();
 
         Chrome(ViewGroup toolbar,View contact) {
             this.toolbar=toolbar; this.contact=contact; original=toolbar.getBackground();
             startPadding=toolbar.getPaddingStart(); endPadding=toolbar.getPaddingEnd();
             paint.setColor(0xff000000);
+            borderPaint.setColor(0x1fffffff);
+            borderPaint.setStyle(Paint.Style.STROKE);
+            borderPaint.setStrokeWidth(1f);
             // The native toolbar is created at the correct location before its first draw.
             // Do not hide it while waiting for layout stability: that makes the pills pop in.
             toolbar.setAlpha(1f);
@@ -604,6 +608,12 @@ final class ConversationChrome {
                 android.text.Layout layout=text.getLayout();
                 if (layout==null || layout.getLineCount()==0) continue;
                 float right=localX(toolbar,text)+text.getTotalPaddingLeft()+layout.getLineRight(0);
+                if ("conversation_contact_name".equals(name)) {
+                    android.graphics.drawable.Drawable[] endDrawables=text.getCompoundDrawablesRelative();
+                    android.graphics.drawable.Drawable endDrawable=endDrawables==null?null:endDrawables[2];
+                    if (endDrawable==null) endDrawable=text.getCompoundDrawables()[2];
+                    if (endDrawable!=null) right=Math.max(right,localX(toolbar,text)+text.getWidth()-text.getPaddingRight());
+                }
                 end=Math.max(end,right+dp(toolbar,8));
             }
             float gap=dp(toolbar,3), outer=dp(toolbar,1);
@@ -623,6 +633,9 @@ final class ConversationChrome {
             bounds.set(left,inset,right,toolbar.getHeight()-inset);
             float radius=bounds.height()/2;
             canvas.drawRoundRect(bounds,radius,radius,paint);
+            RectF borderBounds=new RectF(bounds);
+            borderBounds.inset(0.5f,0.5f);
+            canvas.drawRoundRect(borderBounds,radius,radius,borderPaint);
         }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
         @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
