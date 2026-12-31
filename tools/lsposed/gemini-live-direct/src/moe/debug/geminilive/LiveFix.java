@@ -47,6 +47,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 public final class LiveFix implements IXposedHookLoadPackage {
     private static final String TAG = "[GeminiLiveTweaks] ";
     private static final String TARGET_PKG = "com.google.android.googlequicksearchbox";
+    private static final String CAR_PKG = "com.google.android.projection.gearhead";
 
     private static final String MAIN_ACTIVITY =
             "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity";
@@ -86,6 +87,10 @@ public final class LiveFix implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
+        if (CAR_PKG.equals(lp.packageName)) {
+            hookCarVoiceTrigger(lp.classLoader, lp.processName);
+            return;
+        }
         if (!TARGET_PKG.equals(lp.packageName)) {
             return;
         }
@@ -95,6 +100,29 @@ public final class LiveFix implements IXposedHookLoadPackage {
         hookLiveService(lp.classLoader);
         hookCarIntentDiagnostics(lp.classLoader);
         XposedBridge.log(TAG + "active in " + lp.processName);
+    }
+
+    private static void hookCarVoiceTrigger(ClassLoader cl, String process) {
+        try {
+            Class<?> controller = XposedHelpers.findClass("mtf", cl);
+            XposedBridge.hookAllMethods(controller, "ac", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        Object config = param.args.length == 1 ? param.args[0] : null;
+                        if (config == null || !config.getClass().getName().equals(
+                                "com.google.android.gearhead.sdk.assistant.VoiceSessionConfig")) return;
+                        int trigger = XposedHelpers.getIntField(config, "f");
+                        XposedBridge.log(TAG + "car voice session trigger=" + trigger);
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + "car trigger unavailable: " + t.getClass().getSimpleName());
+                    }
+                }
+            });
+            XposedBridge.log(TAG + "car voice diagnostics active in " + process);
+        } catch (Throwable ignored) {
+            // The controller is obfuscated and may not exist in other versions.
+        }
     }
 
     /** Log only event metadata, never transcript or serialized event contents. */

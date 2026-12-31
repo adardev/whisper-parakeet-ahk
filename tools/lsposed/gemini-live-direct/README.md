@@ -29,6 +29,12 @@ doble toque y segundo toque con Live activo sigue pendiente de hacer con el
 head unit conectado. El módulo registra acción, `triggerType` y estado de
 proyección en el log de LSPosed.
 
+Diagnóstico de Android Auto 18.3: `mtf.ac(VoiceSessionConfig)` inicia la sesión
+de voz y recibe un identificador entero `f`. El módulo puede registrar ese
+identificador en el proceso de Android Auto; se requiere comparar pulsaciones
+reales para conocer su significado. No registra contenido de voz ni mensajes.
+La clase está ofuscada y puede cambiar con una actualización de Android Auto.
+
 ## Build
 
 ```powershell
@@ -40,7 +46,8 @@ La salida se guarda en `%TEMP%\GeminiLiveDirect-build\GeminiLiveDirect.apk`.
 ## Activación
 
 - LSPosed habilitado.
-- Módulo habilitado con alcance solo `com.google.android.googlequicksearchbox`.
+- Módulo habilitado con alcance `com.google.android.googlequicksearchbox` y
+  `com.google.android.projection.gearhead` para el diagnóstico del volante.
 - Reiniciar Google con `adb shell am force-stop com.google.android.googlequicksearchbox` tras actualizar.
 
 No requiere cambiar la app de Google, Android Auto ni la asignación del asistente.
