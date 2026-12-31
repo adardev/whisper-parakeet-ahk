@@ -7,8 +7,8 @@ import android.content.res.Resources;
 
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
-
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.widget.TextView;
@@ -23,7 +23,7 @@ final class WhatsAppPalette {
     private static final int OLD_OUTGOING=0xff005c4b, OUTGOING=0xff1dab59;
     private static final int OLD_UNREAD=0xff00a884, UNREAD=0xff25d366;
     private static final int OLD_CANVAS=0xff0b141a, OLD_CANVAS_ALT=0xff0a1014, OLD_INPUT_SURFACE=0xff20272b, AMOLED=0xff000000;
-    private static volatile int quoteAccentId, dateWrapperId, stickerRowId, statusId;
+    private static volatile int quoteAccentId, quotedBubbleId, dateWrapperId, stickerRowId, statusId, typingBubbleId;
     private static volatile boolean loggedSentBubble;
 
     static void install(Context context) {
@@ -56,15 +56,17 @@ final class WhatsAppPalette {
                     XposedHelpers.setAdditionalInstanceField(state,"nemotron.bubble.color",color);
                     if (!loggedSentBubble) {
                         loggedSentBubble=true;
-                        de.robv.android.xposed.XposedBridge.log("Nemotron: outgoing bubble draw state tinted "+drawable.getClass().getName());
+                        de.robv.android.xposed.XposedBridge.log("Nemotron: native message bubble palette active");
                     }
                 } catch (Throwable ignored) { }
             }
         }));
         quoteAccentId=context.getResources().getIdentifier("quoted_color","id",context.getPackageName());
+        quotedBubbleId=context.getResources().getIdentifier("bubble_quoted_message_frame","id",context.getPackageName());
         dateWrapperId=context.getResources().getIdentifier("date_wrapper","id",context.getPackageName());
         stickerRowId=context.getResources().getIdentifier("conversation_row_sticker","id",context.getPackageName());
         statusId=context.getResources().getIdentifier("status","id",context.getPackageName());
+        typingBubbleId=context.getResources().getIdentifier("typing_indicator_bubble","id",context.getPackageName());
         hookColorResource("getColor",int.class);
         hookColorResource("getColor",int.class,Resources.Theme.class);
         hookColorListResource("getColorStateList",int.class);
@@ -86,12 +88,25 @@ final class WhatsAppPalette {
         }));
         guard("View.setBackgroundColor",() -> XposedHelpers.findAndHookMethod(View.class,"setBackgroundColor",int.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                p.args[0]=map((Integer)p.args[0]);
+                View view=(View)p.thisObject;
+                p.args[0]=(isQuotedBubble(view)||isTypingBubble(view))?AMOLED:map((Integer)p.args[0]);
             }
         }));
         guard("quoted reply accent",() -> XposedHelpers.findAndHookMethod(View.class,"setBackground",Drawable.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (isQuoteAccent((View)p.thisObject)) p.args[0]=new android.graphics.drawable.ColorDrawable(BLUE);
+                View view=(View)p.thisObject;
+                if (isQuoteAccent(view)) p.args[0]=new android.graphics.drawable.ColorDrawable(BLUE);
+                else if (isTypingBubble(view)) p.args[0]=typingBubbleBackground(view);
+                else if (isQuotedBubble(view)) p.args[0]=quotedBubbleBackground(view);
+            }
+        }));
+        guard("quoted reply resource background",() -> XposedHelpers.findAndHookMethod(View.class,"setBackgroundResource",int.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                View view=(View)p.thisObject;
+                if (isQuotedBubble(view)) {
+                    view.setBackground(quotedBubbleBackground(view));
+                    p.setResult(null);
+                }
             }
         }));
         guard("Paint.setColor",() -> XposedHelpers.findAndHookMethod(Paint.class,"setColor",int.class,new XC_MethodHook() {
@@ -179,12 +194,43 @@ final class WhatsAppPalette {
 
     static void onViewReady(View view) {
         if (isQuoteAccent(view)) view.setBackgroundColor(BLUE);
+        if (isTypingBubble(view)) view.setBackground(typingBubbleBackground(view));
+        if (isQuotedBubble(view)) view.setBackground(quotedBubbleBackground(view));
         if (dateWrapperId!=0 && view.getId()==dateWrapperId && "com.whatsapp".equals(view.getContext().getPackageName())
                 && XposedHelpers.getAdditionalInstanceField(view,"nemotron.sticker.date.listener")==null) {
             XposedHelpers.setAdditionalInstanceField(view,"nemotron.sticker.date.listener",true);
             view.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> tintStickerDate(v));
             view.post(() -> tintStickerDate(view));
         }
+    }
+
+    private static boolean isTypingBubble(View view) {
+        return typingBubbleId!=0 && view.getId()==typingBubbleId
+                && "com.whatsapp".equals(view.getContext().getPackageName());
+    }
+
+    private static boolean isQuotedBubble(View view) {
+        return quotedBubbleId!=0 && view.getId()==quotedBubbleId
+                && "com.whatsapp".equals(view.getContext().getPackageName());
+    }
+
+    private static Drawable quotedBubbleBackground(View view) {
+        GradientDrawable background=new GradientDrawable();
+        background.setColor(AMOLED);
+        background.setCornerRadius(dp(view,14));
+        return background;
+    }
+
+    private static Drawable typingBubbleBackground(View view) {
+        GradientDrawable background=new GradientDrawable();
+        background.setColor(AMOLED);
+        float radius=view.getHeight()>0?view.getHeight()/2f:dp(view,24);
+        background.setCornerRadius(radius);
+        return background;
+    }
+
+    private static float dp(View view,float value) {
+        return value*view.getResources().getDisplayMetrics().density;
     }
 
     private static void tintStickerDate(View date) {

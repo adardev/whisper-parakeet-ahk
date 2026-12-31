@@ -39,7 +39,12 @@ user_version 4. Other versions are left alone. It stops GMS, preserves the
 database plus any WAL/SHM/journal files under a private directory, compares
 SHA-256 for every copy, and moves the originals into that backup directory.
 A provider query requests cache recreation. It never resets account data.
-There is no background polling service or additional restart in the helper.
+The boot helper is paired with a low-frequency service loop. After boot, it
+checks the active GServices database header every three seconds and invokes the
+same version-pinned, backup-first repair only when the active microG database
+is version 4. A healthy version-3 database is left untouched. This handles a
+version-4 cache that reappears after the one-time boot recovery without
+reinstalling clients or clearing account data.
 
 The boot hook now checks the microG path and invokes this helper BEFORE its
 one-restart-per-Linux-boot guard. Previously that guard skipped all work after

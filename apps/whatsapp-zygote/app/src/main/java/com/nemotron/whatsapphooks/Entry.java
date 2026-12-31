@@ -256,43 +256,12 @@ public final class Entry implements IXposedHookLoadPackage {
         XposedHelpers.setAdditionalInstanceField(root,"nemotron.home.first.draw",true);
         if (android.os.Build.VERSION.SDK_INT>=31) {
             activity.getSplashScreen().setOnExitAnimationListener(splash -> {
-                final long started=android.os.SystemClock.uptimeMillis();
-                Runnable waitForHome=new Runnable() {
-                    @Override public void run() {
-                        View list=root.findViewById(android.R.id.list);
-                        boolean ready=FloatingBar.isConfigured(root) && list instanceof ViewGroup && list.getHeight()>0
-                                && ((ViewGroup)list).getChildCount()>0 && !HomeChrome.listEntranceMasked(list);
-                        if (!ready && android.os.SystemClock.uptimeMillis()-started<700 && !activity.isFinishing()) {
-                            splash.postOnAnimation(this);
-                            return;
-                        }
-                        splash.animate().alpha(0f).setDuration(120).withEndAction(splash::remove).start();
-                    }
-                };
-                splash.post(waitForHome);
+                // Let the platform hand off as soon as WhatsApp's first frame exists.
+                // Waiting for list children and the floating bar added up to 700 ms
+                // after that frame and made every cold launch feel stalled.
+                splash.animate().alpha(0f).setDuration(0).withEndAction(splash::remove).start();
             });
         }
-        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-            long started;
-            @Override public boolean onPreDraw() {
-                long now=android.os.SystemClock.uptimeMillis();
-                if (started==0) started=now;
-                boolean ready=false;
-                try {
-                    FloatingBar.install(activity,root);
-                    View list=root.findViewById(android.R.id.list);
-                    ready=FloatingBar.isConfigured(root) && list instanceof ViewGroup && list.getHeight()>0
-                            && ((ViewGroup)list).getChildCount()>0;
-                } catch (Throwable ignored) { }
-                if (!ready && now-started<300 && !activity.isFinishing()) {
-                    root.postInvalidateOnAnimation();
-                    return false;
-                }
-                if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnPreDrawListener(this);
-                logStartup("first draw "+(ready?"ready":"timeout"));
-                return true;
-            }
-        });
     }
 
     private static void installInsetsHook(Class<?> type) {

@@ -185,3 +185,19 @@ Map the identified dark canvas colors `#0A1014` and `#0B141A`, and the native in
 ### Version 0.56: compact search and conversation colors (2026-12-30)
 
 Chats and Groups hide the large search row and add a toolbar action to open WhatsApp's native search. On the A54, both actions opened native search, a Groups search displayed the Groups token and found a named group, and Updates retained one search action. The first conversation row receives enough top padding to clear the floating header; version 0.56 reduces that padding by 8 dp relative to the tested 0.55 layout and still needs visual verification. The microphone background was measured at `#1DAB59` on the device. The native text-bubble draw state tints incoming bubbles black and outgoing bubbles green; actual incoming messages and every media type have not been exhaustively verified. No border was retained on the black custom capsules. Theme-aware default colors are still under investigation: the current outgoing tint can override a chat's selected native theme.
+
+### Version 0.57: immediate splash handoff and typing bubble (2026-12-30)
+
+Removed the custom splash delay that waited up to 700 ms for the home list and a second pre-draw gate that could add up to 300 ms. The platform now hands off on WhatsApp's first drawn frame, with an 80 ms fade. The typing indicator bubble is targeted by WhatsApp's `typing_indicator_bubble` resource ID and drawn as a black pill; its animated dots and surrounding chat background are untouched.
+
+### Version 0.67: bubble coverage and fast first frame (2026-12-30)
+
+The list-readiness waits stay removed. Incoming/outgoing native text bubbles retain the selected palette, the typing indicator is black, and sticker timestamp chips follow outgoing/incoming status. A quoted-message surface was still gray in the on-device capture, so the attempted ID-specific background override is not counted as verified. The photo preview examined on the device has no separate bubble background on its media container, so it remains untouched rather than tinting the image itself.
+
+### Version 0.69: immediate splash handoff (2026-12-30)
+
+The splash exit animation duration is now zero after WhatsApp's first drawn frame; there is no module delay waiting for the conversation list or navigation. On the connected A54, `am start -W` measured a cold launch at 2.34 s, and module logs showed the conversation list ready at about 1.87 s. The remaining startup time is inside WhatsApp's cold launch/first-frame work; this change only removes the final 80 ms fade and does not claim to reduce WhatsApp's own initialization time.
+
+### Version 0.70: subtle navbar edge (2026-12-30)
+
+Added a 0.5 dp low-alpha outline to the floating bottom navigation capsule. It does not change capsule size, layout or fill. Built and installed on the A54.

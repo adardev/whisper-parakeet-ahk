@@ -123,6 +123,7 @@ final class FloatingBar {
             menu.removeView(ordered[i]); menu.addView(ordered[i],i,lp);
         }
         GradientDrawable bg = new GradientDrawable(); bg.setColor(0xff000000); bg.setCornerRadius(dp(a,32));
+        bg.setStroke(1,0x1fffffff);
         nav.setBackground(bg);
         nav.setElevation(dp(a,8));
         nav.setTranslationY(dp(a,24));
