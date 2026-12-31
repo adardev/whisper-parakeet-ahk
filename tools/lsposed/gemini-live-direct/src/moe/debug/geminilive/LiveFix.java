@@ -119,6 +119,31 @@ public final class LiveFix implements IXposedHookLoadPackage {
                     }
                 }
             });
+            XposedBridge.hookAllMethods(controller, "G", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.args.length > 0 && param.args[0] instanceof Integer) {
+                        XposedBridge.log(TAG + "car voice request trigger=" + param.args[0]);
+                    }
+                }
+            });
+            Class<?> events = XposedHelpers.findClass("spz", cl);
+            XposedBridge.hookAllMethods(events, "f", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        Object event = param.args.length == 1 ? param.args[0] : null;
+                        if (event == null || !event.getClass().getName().equals(
+                                "com.google.android.gearhead.sdk.assistant.CarAssistantEvent")) return;
+                        XposedBridge.log(TAG + "car assistant event type="
+                                + XposedHelpers.getIntField(event, "a") + "; reason="
+                                + XposedHelpers.getIntField(event, "c"));
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + "car assistant event unavailable: "
+                                + t.getClass().getSimpleName());
+                    }
+                }
+            });
             XposedBridge.log(TAG + "car voice diagnostics active in " + process);
         } catch (Throwable ignored) {
             // The controller is obfuscated and may not exist in other versions.

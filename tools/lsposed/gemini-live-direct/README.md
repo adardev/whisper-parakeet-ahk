@@ -32,7 +32,9 @@ proyección en el log de LSPosed.
 Diagnóstico de Android Auto 18.3: `mtf.ac(VoiceSessionConfig)` inicia la sesión
 de voz y recibe un identificador entero `f`. El módulo puede registrar ese
 identificador en el proceso de Android Auto; se requiere comparar pulsaciones
-reales para conocer su significado. No registra contenido de voz ni mensajes.
+reales para conocer su significado. También registra los valores numéricos del
+evento `CarAssistantEvent` antes de iniciar la sesión. No registra contenido de
+voz ni mensajes.
 La clase está ofuscada y puede cambiar con una actualización de Android Auto.
 
 ## Build
