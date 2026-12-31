@@ -111,6 +111,11 @@ public final class Entry implements IXposedHookLoadPackage {
                 if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); if (GroupSearch.hideHomeSearchBar(view)) view.setVisibility(View.GONE); }
             }
         });
+        XposedHelpers.findAndHookMethod(ViewGroup.class,"onViewAdded",View.class,new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                if (hooksEnabled) GroupSearch.onToolbarChildAdded((View)p.args[0]);
+            }
+        });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
                 if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }

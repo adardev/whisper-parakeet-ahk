@@ -213,3 +213,11 @@ On the connected A54, opened and closed the native attachment and sticker trays 
 ### Version 0.76: attachment overlap and tray entrance (2026-12-31)
 
 The attachment hierarchy showed `conversation_attachment_media_grid` and `media_picker_container` beginning 186 px above the gallery fragment and overlapping the lower part of the second action row. Those overlay containers now stay transparent; the gallery fragment and actual sheet surfaces remain AMOLED black, so the Document/Poll/Event row can render over the gallery without changing its native layout. Added a one-shot 280 ms alpha/lift entrance for the attachment and sticker tray roots, reset on detach or hidden visibility so reopening can animate again. This is a visual animation hook, not a performance optimization. Verify entrance and close behavior on-device before claiming smoothness.
+
+### Version 0.78: keep Chats/Groups search stable during swipes (2026-12-31)
+
+A 59.94 fps screen recording of repeated Chats/Groups taps and horizontal swipes showed the toolbar search action absent for a short transition frame (about 0.53 s in the recording), then present once the new page settled. The pager log confirmed repeated 0↔1 selection changes. Toolbar binding resolves the selected page from the pager position, delays hiding the shared search action by 140 ms when leaving Chats/Groups, and rebinds when WhatsApp re-adds its native search or overflow toolbar children. Returning to either page cancels a pending hide. The separate one-off visual event was not reproduced in this navigation-only recording.
+
+### Version 0.79: extend toolbar settle window (2026-12-31)
+
+The first post-fix capture still contained short missing-action intervals around rapid pager transitions. Increased the deferred hide window from 140 to 500 ms so a transient page/index change cannot remove the shared search action before the toolbar and pager settle. Chats and Groups still cancel the pending hide immediately. Validate with repeated navigation-only recordings before treating this as resolved.

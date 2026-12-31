@@ -16,6 +16,9 @@ import de.robv.android.xposed.XposedHelpers;
 final class GroupSearch {
     private static int homeSearchId,homePagerId,homeSearchBarId;
     private static final String GROUP_ORIGIN = "nemotron.group.search.origin";
+    private static final String SEARCH_HIDE_PENDING = "nemotron.home.search.hide.pending";
+    private static final String SEARCH_HIDE_GENERATION = "nemotron.home.search.hide.generation";
+    private static final String SEARCH_BINDING = "nemotron.home.search.binding";
     static void initializeIds(android.content.Context context) {
         homeSearchId=context.getResources().getIdentifier("menuitem_search","id",context.getPackageName());
         homePagerId=context.getResources().getIdentifier("pager","id",context.getPackageName());
@@ -113,7 +116,14 @@ final class GroupSearch {
     }
 
     static void bindToolbar(Activity activity,View root) {
-        int selected=XposedHelpers.getIntField(activity,"A01");
+        if (Boolean.TRUE.equals(XposedHelpers.getAdditionalInstanceField(root,SEARCH_BINDING))) return;
+        XposedHelpers.setAdditionalInstanceField(root,SEARCH_BINDING,true);
+        try { bindToolbarOnce(activity,root); }
+        finally { XposedHelpers.setAdditionalInstanceField(root,SEARCH_BINDING,false); }
+    }
+
+    private static void bindToolbarOnce(Activity activity,View root) {
+        int selected=selectedPage(activity,root);
         bindSearchAction(activity,root,selected);
         if (selected != NativePages.GROUPS) return;
         int searchId = root.getResources().getIdentifier("search_text","id",activity.getPackageName());
@@ -143,7 +153,7 @@ final class GroupSearch {
         View existing=menu.findViewWithTag("nemotron.home.search.action");
         boolean visible=selected==NativePages.CHATS || selected==NativePages.GROUPS;
         if (!visible) {
-            if (existing!=null && existing.getVisibility()!=View.GONE) existing.setVisibility(View.GONE);
+            if (existing!=null) scheduleSearchHide(activity,root,existing);
             return;
         }
         ImageButton button;
@@ -169,6 +179,63 @@ final class GroupSearch {
         String label=selected==NativePages.GROUPS?"Search group chats":"Search";
         button.setContentDescription(label);
         button.setTooltipText(label);
+        cancelSearchHide(button);
         if (button.getVisibility()!=View.VISIBLE) button.setVisibility(View.VISIBLE);
+    }
+
+    static void onToolbarChildAdded(View child) {
+        if (child==null) return;
+        android.content.Context context=child.getContext();
+        while (context instanceof android.content.ContextWrapper && !(context instanceof Activity)) {
+            android.content.Context base=((android.content.ContextWrapper)context).getBaseContext();
+            if (base==null || base==context) return;
+            context=base;
+        }
+        if (!(context instanceof Activity) || !"com.whatsapp.home.ui.HomeActivity".equals(context.getClass().getName())) return;
+        int overflowId=context.getResources().getIdentifier("menuitem_overflow","id",context.getPackageName());
+        Object tag=child.getTag();
+        if (child.getId()!=homeSearchId && child.getId()!=overflowId && !"nemotron.home.search.action".equals(tag)) return;
+        View root=child.getRootView();
+        if (root.isAttachedToWindow()) bindToolbar((Activity)context,root);
+    }
+
+    private static int selectedPage(Activity activity,View root) {
+        try {
+            View pager=root.findViewById(homePagerId);
+            if (pager!=null && "com.whatsapp.home.ui.TabsPager".equals(pager.getClass().getName())) {
+                int position=(Integer)XposedHelpers.callMethod(pager,"getCurrentItem");
+                int page=(Integer)XposedHelpers.callMethod(activity,"A4n",position);
+                if (page==NativePages.CHATS || page==NativePages.GROUPS || page==NativePages.UPDATES || page==NativePages.YOU)
+                    return page;
+            }
+        } catch (Throwable ignored) { }
+        try { return XposedHelpers.getIntField(activity,"A01"); }
+        catch (Throwable ignored) { return 0; }
+    }
+
+    private static void scheduleSearchHide(Activity activity,View root,View button) {
+        if (button.getVisibility()!=View.VISIBLE || Boolean.TRUE.equals(XposedHelpers.getAdditionalInstanceField(button,SEARCH_HIDE_PENDING))) return;
+        int generation=0;
+        Object old=XposedHelpers.getAdditionalInstanceField(button,SEARCH_HIDE_GENERATION);
+        if (old instanceof Integer) generation=(Integer)old;
+        generation++;
+        XposedHelpers.setAdditionalInstanceField(button,SEARCH_HIDE_GENERATION,generation);
+        XposedHelpers.setAdditionalInstanceField(button,SEARCH_HIDE_PENDING,true);
+        final int token=generation;
+        button.postDelayed(() -> {
+            Object current=XposedHelpers.getAdditionalInstanceField(button,SEARCH_HIDE_GENERATION);
+            XposedHelpers.setAdditionalInstanceField(button,SEARCH_HIDE_PENDING,false);
+            if (!(current instanceof Integer) || (Integer)current!=token || !button.isAttachedToWindow()) return;
+            int page=selectedPage(activity,root);
+            if (page!=NativePages.CHATS && page!=NativePages.GROUPS && button.getVisibility()!=View.GONE)
+                button.setVisibility(View.GONE);
+        },500L);
+    }
+
+    private static void cancelSearchHide(View button) {
+        Object old=XposedHelpers.getAdditionalInstanceField(button,SEARCH_HIDE_GENERATION);
+        int generation=old instanceof Integer?(Integer)old:0;
+        XposedHelpers.setAdditionalInstanceField(button,SEARCH_HIDE_GENERATION,generation+1);
+        XposedHelpers.setAdditionalInstanceField(button,SEARCH_HIDE_PENDING,false);
     }
 }

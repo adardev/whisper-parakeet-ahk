@@ -12,7 +12,7 @@ Una segunda implementación mediante Zygisk directo podría mantener el APK orig
 
 ## Fuente en Git
 
-El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara WhatsApp y SystemUI en `app/src/main/res/values/arrays.xml`. SystemUI solo recibe el hook estrecho que recolorea el splash cuando el paquete de destino es WhatsApp. El artefacto `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.76 (`versionCode 76`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
+El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara WhatsApp y SystemUI en `app/src/main/res/values/arrays.xml`. SystemUI solo recibe el hook estrecho que recolorea el splash cuando el paquete de destino es WhatsApp. El artefacto `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.79 (`versionCode 79`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
 
 ## Funciones documentadas
 
