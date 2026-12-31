@@ -60,7 +60,7 @@ final class HomeChrome {
                 if (geometry!=lastGeometry) { lastGeometry=geometry; stableSince=now; }
                 boolean ready=list.getTop()==0 && list.getHeight()>0 && count>0 &&
                         !Boolean.TRUE.equals(XposedHelpers.getAdditionalInstanceField(list,"nemotron.home.list.anchor.pending"));
-                if ((!ready || now-started<350 || now-stableSince<180) && now-started<1100) {
+                if ((!ready || now-started<120 || now-stableSince<80) && now-started<650) {
                     list.getRootView().postInvalidateOnAnimation();
                     return true;
                 }
@@ -69,14 +69,15 @@ final class HomeChrome {
                 return true;
             }
         });
-        list.postDelayed(() -> revealConversationList(list),1250);
+        list.postDelayed(() -> revealConversationList(list),750);
     }
 
     private static void revealConversationList(View list) {
         if (!listEntranceMasked(list)) return;
+        Entry.logStartup("conversation list ready");
         listEntranceMasks.remove(list);
         ValueAnimator animator=ValueAnimator.ofFloat(0f,1f);
-        animator.setDuration(260L);
+        animator.setDuration(160L);
         animator.setInterpolator(new AccelerateDecelerateInterpolator());
         animator.addUpdateListener(value -> list.setAlpha((Float)value.getAnimatedValue()));
         animator.start();
@@ -193,10 +194,11 @@ final class HomeChrome {
         if (search.getZ()<elevation) search.setZ(elevation);
         View inner=find(search,"search_bar_inner_layout");
         if (inner!=null) {
+            if (android.os.Build.VERSION.SDK_INT>=26 && inner.getDefaultFocusHighlightEnabled()) inner.setDefaultFocusHighlightEnabled(false);
             Drawable opaque=(Drawable)XposedHelpers.getAdditionalInstanceField(inner,"nemotron.home.opaque.search");
             if (opaque==null) {
                 GradientDrawable shape=new GradientDrawable();
-                shape.setColor(0xff191b1d);
+                shape.setColor(0xff000000);
                 shape.setCornerRadius(dp(inner,32));
                 opaque=new RippleDrawable(ColorStateList.valueOf(0x22ffffff),shape,null);
                 XposedHelpers.setAdditionalInstanceField(inner,"nemotron.home.opaque.search",opaque);
@@ -247,7 +249,7 @@ final class HomeChrome {
 
         Chrome(ViewGroup toolbar,View header,View container) {
             this.toolbar=toolbar; this.header=header; this.container=container;
-            paint.setColor(0xfa191b1d);
+            paint.setColor(0xff000000);
         }
 
         void apply() {

@@ -22,7 +22,8 @@ final class WhatsAppPalette {
     private static final int OLD_BLUE=0xff53bdeb, BLUE=0xff0091ff;
     private static final int OLD_OUTGOING=0xff005c4b, OUTGOING=0xff1dab59;
     private static final int OLD_UNREAD=0xff00a884, UNREAD=0xff25d366;
-    private static volatile int quoteAccentId;
+    private static final int OLD_CANVAS=0xff0b141a, OLD_CANVAS_ALT=0xff0a1014, OLD_INPUT_SURFACE=0xff20272b, AMOLED=0xff000000;
+    private static volatile int quoteAccentId, dateWrapperId, stickerRowId, statusId;
     private static volatile boolean loggedSentBubble;
 
     static void install(Context context) {
@@ -59,6 +60,9 @@ final class WhatsAppPalette {
             }
         }));
         quoteAccentId=context.getResources().getIdentifier("quoted_color","id",context.getPackageName());
+        dateWrapperId=context.getResources().getIdentifier("date_wrapper","id",context.getPackageName());
+        stickerRowId=context.getResources().getIdentifier("conversation_row_sticker","id",context.getPackageName());
+        statusId=context.getResources().getIdentifier("status","id",context.getPackageName());
         hookColorResource("getColor",int.class);
         hookColorResource("getColor",int.class,Resources.Theme.class);
         hookColorListResource("getColorStateList",int.class);
@@ -163,6 +167,9 @@ final class WhatsAppPalette {
         int alpha=color&0xff000000;
         int rgb=color&0x00ffffff;
         if (rgb==(OLD_BLUE&0x00ffffff)) return alpha|(BLUE&0x00ffffff);
+        if (rgb==(OLD_CANVAS&0x00ffffff)) return alpha|(AMOLED&0x00ffffff);
+        if (rgb==(OLD_CANVAS_ALT&0x00ffffff)) return alpha|(AMOLED&0x00ffffff);
+        if (rgb==(OLD_INPUT_SURFACE&0x00ffffff)) return alpha|(AMOLED&0x00ffffff);
         if (rgb==(OLD_OUTGOING&0x00ffffff)) return alpha|(OUTGOING&0x00ffffff);
         if (rgb==(OLD_UNREAD&0x00ffffff)) return alpha|(UNREAD&0x00ffffff);
         return color;
@@ -170,6 +177,36 @@ final class WhatsAppPalette {
 
     static void onViewReady(View view) {
         if (isQuoteAccent(view)) view.setBackgroundColor(BLUE);
+        if (dateWrapperId!=0 && view.getId()==dateWrapperId && "com.whatsapp".equals(view.getContext().getPackageName())
+                && XposedHelpers.getAdditionalInstanceField(view,"nemotron.sticker.date.listener")==null) {
+            XposedHelpers.setAdditionalInstanceField(view,"nemotron.sticker.date.listener",true);
+            view.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> tintStickerDate(v));
+            view.post(() -> tintStickerDate(view));
+        }
+    }
+
+    private static void tintStickerDate(View date) {
+        try {
+            View parent=date;
+            while (parent!=null && parent.getId()!=stickerRowId) {
+                android.view.ViewParent next=parent.getParent();
+                parent=next instanceof View?(View)next:null;
+            }
+            if (parent==null) return;
+            View status=date.findViewById(statusId);
+            boolean outgoing=status!=null && status.getVisibility()==View.VISIBLE;
+            if (outgoing) {
+                if (XposedHelpers.getAdditionalInstanceField(date,"nemotron.sticker.date.tinted")==null) {
+                    XposedHelpers.setAdditionalInstanceField(date,"nemotron.sticker.date.original",date.getBackgroundTintList());
+                    XposedHelpers.setAdditionalInstanceField(date,"nemotron.sticker.date.tinted",true);
+                }
+                date.setBackgroundTintList(ColorStateList.valueOf(OUTGOING));
+            } else if (XposedHelpers.getAdditionalInstanceField(date,"nemotron.sticker.date.tinted")!=null) {
+                date.setBackgroundTintList((ColorStateList)XposedHelpers.getAdditionalInstanceField(date,"nemotron.sticker.date.original"));
+                XposedHelpers.removeAdditionalInstanceField(date,"nemotron.sticker.date.tinted");
+                XposedHelpers.removeAdditionalInstanceField(date,"nemotron.sticker.date.original");
+            }
+        } catch (Throwable ignored) { }
     }
 
     private static boolean isQuoteAccent(View view) {

@@ -30,7 +30,17 @@ final class ConversationChrome {
         View root = activity.getWindow().getDecorView();
         if (XposedHelpers.getAdditionalInstanceField(root,"nemotron.conversation.chrome") != null) return;
         XposedHelpers.setAdditionalInstanceField(root,"nemotron.conversation.chrome",true);
-        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> apply(root));
+        root.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            boolean pending;
+            @Override public void onGlobalLayout() {
+                if (pending) return;
+                pending=true;
+                root.postOnAnimation(() -> {
+                    pending=false;
+                    if (root.isAttachedToWindow() && !activity.isFinishing()) apply(root);
+                });
+            }
+        });
         // The Activity can create the toolbar after super.onCreate. Let its
         // first layout finish, then settle the modified geometry before draw.
         root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
@@ -52,6 +62,7 @@ final class ConversationChrome {
     }
 
     private static void apply(View root) {
+        ComposerChrome.apply(root);
         View conversation = find(root,"conversation_root_layout");
         View toolbar = find(root,"toolbar");
         View header = find(root,"search_fragment_and_toolbar_holder");
@@ -535,7 +546,7 @@ final class ConversationChrome {
         Chrome(ViewGroup toolbar,View contact) {
             this.toolbar=toolbar; this.contact=contact; original=toolbar.getBackground();
             startPadding=toolbar.getPaddingStart(); endPadding=toolbar.getPaddingEnd();
-            paint.setColor(0xfa191b1d);
+            paint.setColor(0xff000000);
             // The native toolbar is created at the correct location before its first draw.
             // Do not hide it while waiting for layout stability: that makes the pills pop in.
             toolbar.setAlpha(1f);

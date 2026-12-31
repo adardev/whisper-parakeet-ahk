@@ -34,7 +34,31 @@ final class FloatingBar {
     private static final WeakHashMap<View,View[]> navTargets = new WeakHashMap<>();
     private static final WeakHashMap<Activity,Integer> pressedTab = new WeakHashMap<>();
     private static final WeakHashMap<View, TextView> sectionTitles = new WeakHashMap<>();
+    private static int bottomNavId;
     private static int dp(Activity a, int value) { return Math.round(value * a.getResources().getDisplayMetrics().density); }
+    static void prepare(View view) {
+        if (view.getId()==View.NO_ID || view.getId()==0) return;
+        int id=bottomNavId;
+        if (id==0) bottomNavId=id=view.getResources().getIdentifier("bottom_nav","id","com.whatsapp");
+        if (id==0 || view.getId()!=id || configured.containsKey(view)
+                || XposedHelpers.getAdditionalInstanceField(view,"nemotron.nav.prepared")!=null) return;
+        android.content.Context context=view.getContext();
+        while (context instanceof android.content.ContextWrapper && !(context instanceof Activity)) {
+            android.content.Context base=((android.content.ContextWrapper)context).getBaseContext();
+            if (base==null || base==context) return;
+            context=base;
+        }
+        if (!(context instanceof Activity) || !"com.whatsapp.home.ui.HomeActivity".equals(context.getClass().getName())) return;
+        XposedHelpers.setAdditionalInstanceField(view,"nemotron.nav.prepared",true);
+        entranceMasked.put(view,true);
+        view.setAlpha(0f);
+        view.postDelayed(() -> {
+            if (!configured.containsKey(view) && Boolean.TRUE.equals(entranceMasked.get(view))) {
+                entranceMasked.remove(view);
+                view.setAlpha(1f);
+            }
+        },1500L);
+    }
     static void install(Activity a, View root) {
         int id = a.getResources().getIdentifier("bottom_nav", "id", a.getPackageName());
         View view = root.findViewById(id);
@@ -84,6 +108,7 @@ final class FloatingBar {
             alignCluster(nav, fab, selected != NativePages.YOU);
         }
         if (configured.containsKey(nav)) return;
+        Entry.logStartup("navigation configured");
         configured.put(nav, true);
         entranceMasked.put(nav,true);
         nav.setAlpha(0f);
@@ -97,7 +122,7 @@ final class FloatingBar {
             ViewGroup.LayoutParams lp = ordered[i].getLayoutParams();
             menu.removeView(ordered[i]); menu.addView(ordered[i],i,lp);
         }
-        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xff191b1d); bg.setCornerRadius(dp(a,32));
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xff000000); bg.setCornerRadius(dp(a,32));
         nav.setBackground(bg);
         nav.setElevation(dp(a,8));
         nav.setTranslationY(dp(a,24));
@@ -155,7 +180,7 @@ final class FloatingBar {
                 long now=android.os.SystemClock.uptimeMillis();
                 if (profileReady && fabReady) { if (readySince==0) readySince=now; }
                 else readySince=0;
-                if ((readySince==0 || now-readySince<220) && now-started<1400) {
+                if ((readySince==0 || now-readySince<40) && now-started<120) {
                     nav.postInvalidateOnAnimation();
                     return true;
                 }
@@ -173,6 +198,7 @@ final class FloatingBar {
     }
     static boolean entranceMasked(View view) { return Boolean.TRUE.equals(entranceMasked.get(view)); }
     private static void startEntrance(View nav,View fab,View root) {
+        Entry.logStartup("navigation ready");
         updateKeyboard(nav,fab,root);
         if (Boolean.TRUE.equals(keyboardHidden.get(nav))) return;
         float density=nav.getResources().getDisplayMetrics().density;
@@ -180,7 +206,7 @@ final class FloatingBar {
         nav.setPivotX(nav.getWidth()/2f); nav.setPivotY(nav.getHeight());
         android.animation.ValueAnimator animator=android.animation.ValueAnimator.ofFloat(0f,1f);
         entranceAnimations.put(nav,animator);
-        animator.setDuration(320);
+        animator.setDuration(200);
         animator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
         animator.addUpdateListener(value -> {
             float fraction=(Float)value.getAnimatedValue();

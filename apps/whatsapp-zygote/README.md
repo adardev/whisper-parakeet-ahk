@@ -4,7 +4,7 @@ Módulo LSPosed para la instalación original de WhatsApp. La aplicación objeti
 
 ## Opciones de aplicación y firma
 
-La implementación disponible usa `KernelSU → Zygisk Next → LSPosed → Nemotron WhatsApp Hooks`, con alcance limitado a WhatsApp. El módulo invoca la API de Xposed, por lo que necesita LSPosed además de Zygisk. Desactivar LSPosed impide que se apliquen estos hooks. WhatsApp conserva su APK instalado y su firma original.
+La implementación disponible usa `KernelSU → Zygisk Next → LSPosed → Nemotron WhatsApp Hooks`, con alcance para WhatsApp y para el splash de WhatsApp en SystemUI. El módulo invoca la API de Xposed, por lo que necesita LSPosed además de Zygisk. Desactivar LSPosed impide que se apliquen estos hooks. WhatsApp conserva su APK instalado y su firma original.
 
 El parche de One UI Home usa otro mecanismo: KernelSU monta un APK candidato para el proceso del launcher. El nombre del paquete y la ruta pueden coincidir con los originales, pero eso no hace que un APK modificado conserve una firma válida del fabricante. Modificar un APK invalida su firma anterior; solo quien posee la clave de firma correspondiente puede volver a firmarlo con esa identidad. El montaje tampoco restituye la firma original.
 
@@ -12,7 +12,7 @@ Una segunda implementación mediante Zygisk directo podría mantener el APK orig
 
 ## Fuente en Git
 
-El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara solo WhatsApp en `app/src/main/res/values/arrays.xml`. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.37 (`versionCode 37`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
+El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara WhatsApp y SystemUI en `app/src/main/res/values/arrays.xml`. SystemUI solo recibe el hook estrecho que recolorea el splash cuando el paquete de destino es WhatsApp. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.49 (`versionCode 49`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
 
 ## Funciones documentadas
 
@@ -21,6 +21,9 @@ El proyecto Android Gradle está completo en esta carpeta. Las clases de hook es
 - Conserva búsqueda nativa de grupos y mantiene la interacción del pager.
 - Personaliza la barra flotante y los encabezados, FAB, transiciones de Home y controles de conversación sin sustituir las vistas nativas de envío, llamada ni navegación.
 - Aplica de forma persistente la paleta elegida a recursos, texto, spans y tintes nativos de WhatsApp; tintes dirigidos al drawable de la burbuja enviada preservan su forma y los entrantes mantienen el color original: ticks/menciones/respuestas en `#0091ff`, burbuja enviada en `#1DAB59` y divisor de no leídos en `#25D366`. Mantiene el título de WhatsApp en verde y dibuja las actividades bajo barras transparentes y la zona de cámara, conservando la entrega nativa de insets al teclado.
+- Conserva el splash original de WhatsApp y recolorea su icono y la marca `Meta` a `#25D366`, conservando `from` en gris. La superficie AMOLED de Home se aplica al adjuntar cada vista para evitar recorridos repetidos del árbol visual.
+- La paleta sustituye los tonos de superficie identificados por negro `#000000` y dibuja en negro las pastillas personalizadas; se conservan los fondos de pantalla de las conversaciones. El splash se desvanece cuando la lista y la navegación están preparadas, con un límite de espera para que una lista vacía no bloquee la apertura.
+- En conversaciones, el botón nativo de adjuntar se presenta como `+` a la izquierda; el selector nativo de emojis y stickers se sitúa a la derecha y se oculta el botón directo de cámara. La cámara sigue disponible en el menú de adjuntos. La burbuja de hora de stickers enviados usa el mismo verde que los mensajes enviados.
 - Añade los controles locales de ads de Updates y elementos retenidos/eliminados documentados en `UpdatesAds.java` y `RetainedItems.java`.
 - Intenta mantener disponibles los medios View Once recibidos y también copia los archivos aún accesibles al cerrar el visor. La reproducción repetida requiere una prueba real y no recupera archivos ya eliminados.
 
@@ -32,7 +35,7 @@ Abre [`palette-lab.html`](palette-lab.html) en un navegador para editar colores 
 
 La versión observada e instalada el 21 de diciembre de 2026 fue WhatsApp **2.26.49.97**. LSPosed registró la carga del módulo y la navegación/pager durante esa sesión. Las clases internas de WhatsApp son ofuscadas: los hooks se intentan de forma independiente y los grupos de hooks registran si no encuentran sus puntos de entrada. No se declara compatibilidad verificada con futuras versiones hasta revisar esa versión y confirmar sus funciones.
 
-En LSPosed, habilitar `Nemotron WhatsApp Hooks` y limitar el scope a WhatsApp. No habilitarlo para otras aplicaciones. El proyecto no almacena conversaciones, datos de cuenta ni capturas privadas.
+En LSPosed, habilitar `Nemotron WhatsApp Hooks` con alcance para WhatsApp y SystemUI. El código de SystemUI solo inspecciona la actividad que va a mostrar y modifica la vista de inicio si esa actividad pertenece a WhatsApp. El proyecto no almacena conversaciones, datos de cuenta ni capturas privadas.
 
 ## Compilación
 

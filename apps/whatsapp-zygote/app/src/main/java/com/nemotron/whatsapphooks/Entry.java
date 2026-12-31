@@ -12,12 +12,19 @@ import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import java.util.WeakHashMap;
 
 public final class Entry implements IXposedHookLoadPackage {
+    static volatile long startupStarted;
     private static volatile boolean hooksEnabled;
     private static int[] blockedAiIds,secondaryFabIds,aiGlyphIds;
     private static int pagerId;
+    private static final WeakHashMap<View,Boolean> homeCanvasRoots=new WeakHashMap<>();
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
+        if ("com.android.systemui".equals(p.packageName)) {
+            installFeature("WhatsApp system splash",() -> SystemSplashHook.install(p.classLoader));
+            return;
+        }
         if (!"com.whatsapp".equals(p.packageName) || !"com.whatsapp".equals(p.processName)) return;
         XposedHelpers.findAndHookMethod(Application.class,"attach",Context.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
@@ -39,6 +46,7 @@ public final class Entry implements IXposedHookLoadPackage {
     private static synchronized void initialize(Context context,ClassLoader loader) {
         if (attempted) return;
         attempted = true;
+        startupStarted=android.os.SystemClock.uptimeMillis();
         String version="unknown";
         try { version=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName; }
         catch (Throwable ignored) { }
@@ -67,6 +75,9 @@ public final class Entry implements IXposedHookLoadPackage {
         try { action.run(); de.robv.android.xposed.XposedBridge.log("Nemotron: " + name + " ready"); }
         catch (Throwable t) { de.robv.android.xposed.XposedBridge.log("Nemotron: " + name + " unavailable (" + t.getClass().getSimpleName() + ")"); }
     }
+    static void logStartup(String step) {
+        if (startupStarted!=0) de.robv.android.xposed.XposedBridge.log("Nemotron startup: "+step+" +"+(android.os.SystemClock.uptimeMillis()-startupStarted)+"ms");
+    }
     private static void installVisualHooks() {
         XposedHelpers.findAndHookMethod(View.class,"setLayoutParams",ViewGroup.LayoutParams.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
@@ -85,12 +96,12 @@ public final class Entry implements IXposedHookLoadPackage {
         installInsetsHook(ViewGroup.class);
         XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageDrawable",android.graphics.drawable.Drawable.class,new XC_MethodHook() {
@@ -209,18 +220,17 @@ public final class Entry implements IXposedHookLoadPackage {
                         final Runnable refresh = () -> {
                             pending=false;
                             if (activity.isFinishing() || !root.isAttachedToWindow()) return;
-                            applyAmoled(activity);
                             FeatureSettings.bindEntry(activity,root);
                             FloatingBar.install(activity,root);
                         };
                         @Override public void onGlobalLayout() {
                             if (pending) return;
                             pending=true;
-                            if (FloatingBar.isConfigured(root)) root.postDelayed(refresh,48L);
-                            else refresh.run();
+                            root.postDelayed(refresh,16L);
                         }
                     });
                 }
+                FloatingBar.install(activity,root);
                 root.post(() -> { FloatingBar.install(activity, root); FloatingBar.resume(root); });
             }
         });
@@ -234,7 +244,53 @@ public final class Entry implements IXposedHookLoadPackage {
                 if (hooksEnabled && "com.whatsapp".equals(activity.getPackageName())) {
                     EdgeToEdge.apply(activity);
                     if (ConversationChrome.isConversation(activity)) { ConversationChrome.bind(activity); }
+                    if (NativePages.enabled && "com.whatsapp.home.ui.HomeActivity".equals(activity.getClass().getName())) prepareHomeFirstDraw(activity);
                 }
+            }
+        });
+    }
+
+    private static void prepareHomeFirstDraw(Activity activity) {
+        View root=activity.getWindow().getDecorView();
+        if (XposedHelpers.getAdditionalInstanceField(root,"nemotron.home.first.draw")!=null) return;
+        XposedHelpers.setAdditionalInstanceField(root,"nemotron.home.first.draw",true);
+        if (android.os.Build.VERSION.SDK_INT>=31) {
+            activity.getSplashScreen().setOnExitAnimationListener(splash -> {
+                final long started=android.os.SystemClock.uptimeMillis();
+                Runnable waitForHome=new Runnable() {
+                    @Override public void run() {
+                        View list=root.findViewById(android.R.id.list);
+                        boolean ready=FloatingBar.isConfigured(root) && list instanceof ViewGroup && list.getHeight()>0
+                                && ((ViewGroup)list).getChildCount()>0 && !HomeChrome.listEntranceMasked(list);
+                        if (!ready && android.os.SystemClock.uptimeMillis()-started<700 && !activity.isFinishing()) {
+                            splash.postOnAnimation(this);
+                            return;
+                        }
+                        splash.animate().alpha(0f).setDuration(120).withEndAction(splash::remove).start();
+                    }
+                };
+                splash.post(waitForHome);
+            });
+        }
+        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            long started;
+            @Override public boolean onPreDraw() {
+                long now=android.os.SystemClock.uptimeMillis();
+                if (started==0) started=now;
+                boolean ready=false;
+                try {
+                    FloatingBar.install(activity,root);
+                    View list=root.findViewById(android.R.id.list);
+                    ready=FloatingBar.isConfigured(root) && list instanceof ViewGroup && list.getHeight()>0
+                            && ((ViewGroup)list).getChildCount()>0;
+                } catch (Throwable ignored) { }
+                if (!ready && now-started<300 && !activity.isFinishing()) {
+                    root.postInvalidateOnAnimation();
+                    return false;
+                }
+                if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnPreDrawListener(this);
+                logStartup("first draw "+(ready?"ready":"timeout"));
+                return true;
             }
         });
     }
@@ -315,8 +371,28 @@ public final class Entry implements IXposedHookLoadPackage {
             int dividerId = activity.getResources().getIdentifier("bottom_nav_divider", "id", "com.whatsapp");
             View divider = activity.findViewById(dividerId);
             if (divider != null && divider.getVisibility()!=View.GONE) divider.setVisibility(View.GONE);
-            forceDarkCanvases(activity.getWindow().getDecorView());
         } catch (Throwable t) { de.robv.android.xposed.XposedBridge.log(t); }
+    }
+    private static void applyAmoledNode(View view) {
+        try {
+            if (!"com.whatsapp".equals(view.getContext().getPackageName())) return;
+            View root=view.getRootView();
+            Boolean home;
+            synchronized (homeCanvasRoots) { home=homeCanvasRoots.get(root); }
+            if (home==null) {
+                Context context=root.getContext();
+                while (context instanceof android.content.ContextWrapper && !(context instanceof Activity)) {
+                    Context base=((android.content.ContextWrapper)context).getBaseContext();
+                    if (base==null || base==context) break;
+                    context=base;
+                }
+                home=context instanceof Activity && "com.whatsapp.home.ui.HomeActivity".equals(context.getClass().getName());
+                synchronized (homeCanvasRoots) { homeCanvasRoots.put(root,home); }
+            }
+            if (!home) return;
+            Drawable bg=view.getBackground();
+            if (bg instanceof ColorDrawable && isDarkCanvas(((ColorDrawable)bg).getColor())) view.setBackgroundColor(Color.BLACK);
+        } catch (Throwable ignored) { }
     }
     private static boolean isDarkCanvas(int color) {
         return Color.alpha(color) == 255 && Color.red(color) <= 16 && Color.green(color) <= 24 && Color.blue(color) <= 32;
