@@ -38,6 +38,14 @@ evento `CarAssistantEvent` antes de iniciar la sesión. No registra contenido de
 voz ni mensajes.
 La clase está ofuscada y puede cambiar con una actualización de Android Auto.
 
+En Google 17.74.18, el proceso de la interfaz de Gemini para el auto incluye
+un manejador de evento `openConversationMode`: el flujo de `akxh.invokeSuspend`
+envía el evento `akyl.a(akum.m)` mediante `akwo.b`. Es una posible vía nativa
+para iniciar Live en la superficie del coche, pero todavía no se ha probado ni
+se conoce el objeto receptor vivo. Los nombres son ofuscados y requieren
+comprobar la versión antes de usarlos. Esto no demuestra que el botón pueda
+distinguir pulsaciones ni que la sesión Live se abra o cierre correctamente.
+
 ## Build
 
 ```powershell
