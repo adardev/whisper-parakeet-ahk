@@ -14,6 +14,8 @@ Las nuevas instalaciones y reactivaciones no crean iconos automáticamente. Inst
 
 - [Documentación, compilación y estado de pruebas](docs/oneui-home-integration.md)
 - [Inventario de parches del teléfono y estado comprobado](docs/phone-patches-catalog-2026-12-21.md)
+- [Modo oscuro de Waze en Android Auto y recuperación](docs/android-auto-offline-patch.md)
+- [YouTube Music y excepción de Doze al apagar la pantalla](docs/youtube-music-doze-2026-12-31.md)
 - [Código y guía del módulo LSPosed para WhatsApp](apps/whatsapp-zygote/README.md)
 - [Bitácora completa del 5 de noviembre de 2026](docs/bitacora-2026-11-05.md)
 - [Instalación y estado de microG en A54](docs/microg-noogle-kernelsu-setup.md)

@@ -176,6 +176,30 @@ so the projected map's dark appearance still needs a visual check on the head
 unit. A local backup of the previous Waze candidate was saved outside the
 repository under `Documents/NemotronPrivateBackups/`.
 
+### A54 recheck — 31 December 2026
+
+The global night setting remained locked (`mNightMode=2`,
+`mNightModeLocked=true`), but the live Waze status showed the stock APK hash in
+Zygote instead of the candidate hash. This explains why the projected Waze map
+could return to light mode even though the phone setting was still dark. The
+verified candidate was re-enabled and the status command then reported the
+candidate hash in Zygote:
+
+```sh
+sh /data/adb/modules/nemotron-session-patches/waze-control.sh status
+sh /data/adb/modules/nemotron-session-patches/waze-control.sh enable
+sh /data/adb/modules/nemotron-session-patches/waze-control.sh status
+```
+
+Expected candidate hash:
+`c792340f3c39d186b897c7b31d350b89e310e5fdb816d00a070cd3748d3e2960`.
+The final `status` must show this value for both `zygote` and `expected`; if it
+shows the stock hash, `enable` restores the verified Waze-only dark-mode patch.
+`enable` force-stops Waze so the next launch uses the mounted candidate. This
+patch only controls Waze's projected Android Auto UI; it does not change Google
+Maps or the Android Auto host theme. The dark map still needs visual
+confirmation on the Suzuki head unit.
+
 ## Reconnect loop with microG — 22 December 2026
 
 The phone's saved KernelSU state shows Noogle microG Catfish active instead of
