@@ -18,7 +18,8 @@ public final class Entry implements IXposedHookLoadPackage {
     static volatile long startupStarted;
     private static volatile boolean hooksEnabled;
     private static int[] blockedAiIds,secondaryFabIds,aiGlyphIds;
-    private static int pagerId;
+    private static int pagerId,mediaPickerPanelId,attachmentMediaGridId,mediaPickerContainerId,mediaGridFragmentId,galleryContainerId,
+            expressionsTrayId,expressionsRootId,expressionsBrowserId,expressionsHeaderId,expressionsFooterId;
     private static final WeakHashMap<View,Boolean> homeCanvasRoots=new WeakHashMap<>();
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
         if ("com.android.systemui".equals(p.packageName)) {
@@ -56,6 +57,16 @@ public final class Entry implements IXposedHookLoadPackage {
         blockedAiIds=ids(context,"fab_third","extended_mini_fab","meta_ai_fab_prebuilt_logo","muse_fab_prebuilt_avatar","muse_fab_avatar_photo","muse_fab_avatar_video_stub");
         secondaryFabIds=ids(context,"fab_second","extended_fab_second","fab_top_accessory");
         pagerId=context.getResources().getIdentifier("pager","id",context.getPackageName());
+        mediaPickerPanelId=context.getResources().getIdentifier("media_picker_popup_content","id",context.getPackageName());
+        attachmentMediaGridId=context.getResources().getIdentifier("conversation_attachment_media_grid","id",context.getPackageName());
+        mediaPickerContainerId=context.getResources().getIdentifier("media_picker_container","id",context.getPackageName());
+        mediaGridFragmentId=context.getResources().getIdentifier("media_grid_fragment_container","id",context.getPackageName());
+        galleryContainerId=context.getResources().getIdentifier("gallery_container","id",context.getPackageName());
+        expressionsTrayId=context.getResources().getIdentifier("expressions_tray_view_id","id",context.getPackageName());
+        expressionsRootId=context.getResources().getIdentifier("expressions_view_root","id",context.getPackageName());
+        expressionsBrowserId=context.getResources().getIdentifier("browser_view","id",context.getPackageName());
+        expressionsHeaderId=context.getResources().getIdentifier("header_container","id",context.getPackageName());
+        expressionsFooterId=context.getResources().getIdentifier("tray_footer","id",context.getPackageName());
         installFeature("settings storage",() -> FeatureSettings.initialize(context));
         installFeature("retention metadata",() -> RetainedItems.initialize(context));
         installFeature("native navigation",() -> NativePages.install(loader));
@@ -69,6 +80,7 @@ public final class Entry implements IXposedHookLoadPackage {
         installFeature("conversation filter chrome",() -> NativeFilterChrome.install(context));
         GroupSearch.initializeIds(context);
         installFeature("visual hooks",Entry::installVisualHooks);
+        installFeature("attachment and sticker tray motion",Entry::installTrayMotion);
         installFeature("group navigation icon",() -> installGroupIconHook(loader));
     }
     private static void installFeature(String name,Runnable action) {
@@ -101,7 +113,7 @@ public final class Entry implements IXposedHookLoadPackage {
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageDrawable",android.graphics.drawable.Drawable.class,new XC_MethodHook() {
@@ -249,6 +261,60 @@ public final class Entry implements IXposedHookLoadPackage {
             }
         });
     }
+    private static void installTrayMotion() {
+        XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                View view=(View)p.thisObject;
+                if (hooksEnabled && isTrayEntranceRoot(view)) animateTrayEntrance(view);
+            }
+        });
+        XposedHelpers.findAndHookMethod(View.class,"onDetachedFromWindow",new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                View view=(View)p.thisObject;
+                if (isTrayEntranceRoot(view)) XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.visible",false);
+            }
+        });
+        XposedHelpers.findAndHookMethod(View.class,"setVisibility",int.class,new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                View view=(View)p.thisObject;
+                if (!hooksEnabled || !isTrayEntranceRoot(view)) return;
+                if ((Integer)p.args[0]==View.VISIBLE) animateTrayEntrance(view);
+                else XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.visible",false);
+            }
+        });
+        XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"setDuration",long.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
+                if (hooksEnabled && isAmoledTraySurface(view)) p.args[0]=Math.max(320L,(Long)p.args[0]);
+            }
+        });
+        XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"setInterpolator",android.animation.TimeInterpolator.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
+                if (hooksEnabled && isAmoledTraySurface(view)) p.args[0]=new android.view.animation.DecelerateInterpolator(1.35f);
+            }
+        });
+    }
+
+    private static boolean isTrayEntranceRoot(View view) {
+        if (view==null || !"com.whatsapp".equals(view.getContext().getPackageName())) return false;
+        int id=view.getId();
+        return id!=0 && id!=View.NO_ID && (id==mediaPickerPanelId || id==expressionsTrayId);
+    }
+
+    private static void animateTrayEntrance(View view) {
+        if (view.getVisibility()!=View.VISIBLE || XposedHelpers.getAdditionalInstanceField(view,"nemotron.tray.visible")!=null
+                && Boolean.TRUE.equals(XposedHelpers.getAdditionalInstanceField(view,"nemotron.tray.visible"))) return;
+        XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.visible",true);
+        view.post(() -> {
+            if (!hooksEnabled || !view.isAttachedToWindow() || view.getVisibility()!=View.VISIBLE) return;
+            float lift=18f*view.getResources().getDisplayMetrics().density;
+            view.setAlpha(0f);
+            view.setTranslationY(lift);
+            view.animate().alpha(1f).translationY(0f).setDuration(280L)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f)).start();
+        });
+    }
 
     private static void prepareHomeFirstDraw(Activity activity) {
         View root=activity.getWindow().getDecorView();
@@ -345,6 +411,22 @@ public final class Entry implements IXposedHookLoadPackage {
     private static void applyAmoledNode(View view) {
         try {
             if (!"com.whatsapp".equals(view.getContext().getPackageName())) return;
+            // Keep the native attachment and sticker trays AMOLED black. These
+            // are their actual full-width surfaces; leave the chat wallpaper,
+            // composer and individual media/sticker cells untouched.
+            int id=view.getId();
+            if (isTransparentTraySurface(view)) {
+                Drawable panel=view.getBackground();
+                if (!(panel instanceof ColorDrawable) || ((ColorDrawable)panel).getColor()!=Color.TRANSPARENT)
+                    view.setBackgroundColor(Color.TRANSPARENT);
+                return;
+            }
+            if (isAmoledTraySurface(view)) {
+                Drawable panel=view.getBackground();
+                if (!(panel instanceof ColorDrawable) || ((ColorDrawable)panel).getColor()!=Color.BLACK)
+                    view.setBackgroundColor(Color.BLACK);
+                return;
+            }
             View root=view.getRootView();
             Boolean home;
             synchronized (homeCanvasRoots) { home=homeCanvasRoots.get(root); }
@@ -362,6 +444,18 @@ public final class Entry implements IXposedHookLoadPackage {
             Drawable bg=view.getBackground();
             if (bg instanceof ColorDrawable && isDarkCanvas(((ColorDrawable)bg).getColor())) view.setBackgroundColor(Color.BLACK);
         } catch (Throwable ignored) { }
+    }
+    static boolean isAmoledTraySurface(View view) {
+        if (view==null || !"com.whatsapp".equals(view.getContext().getPackageName())) return false;
+        int id=view.getId();
+        return id!=0 && id!=View.NO_ID && (id==mediaPickerPanelId || id==attachmentMediaGridId
+                || id==mediaGridFragmentId || id==galleryContainerId || id==expressionsTrayId || id==expressionsRootId
+                || id==expressionsBrowserId || id==expressionsHeaderId || id==expressionsFooterId);
+    }
+    static boolean isTransparentTraySurface(View view) {
+        if (view==null || !"com.whatsapp".equals(view.getContext().getPackageName())) return false;
+        int id=view.getId();
+        return id!=0 && id!=View.NO_ID && (id==attachmentMediaGridId || id==mediaPickerContainerId);
     }
     private static boolean isDarkCanvas(int color) {
         return Color.alpha(color) == 255 && Color.red(color) <= 16 && Color.green(color) <= 24 && Color.blue(color) <= 32;

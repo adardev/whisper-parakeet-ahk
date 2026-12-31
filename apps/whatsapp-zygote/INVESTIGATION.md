@@ -201,3 +201,15 @@ The splash exit animation duration is now zero after WhatsApp's first drawn fram
 ### Version 0.70: subtle navbar edge (2026-12-30)
 
 Added a 0.5 dp low-alpha outline to the floating bottom navigation capsule. It does not change capsule size, layout or fill. Built and installed on the A54.
+
+### Version 0.72: emoji-only sent metadata and reply accents (2026-12-31)
+
+Apply the selected outgoing green to the native `date_wrapper` when its status/ticks view is visible, covering emoji-only sends as well as stickers. The tint is restored when a recycled wrapper is used for an incoming message. Removed the forced AMOLED fill from quoted-message cards and made the quote accent view transparent, preserving WhatsApp's native quoted-card surface while removing its colored vertical stripe. The module compiles, but the A54 is disconnected, so visual verification and install are pending.
+
+### Version 0.75: AMOLED trays and softer entrance (2026-12-31)
+
+On the connected A54, opened and closed the native attachment and sticker trays in Personal notes without selecting or sending anything. The first pass colored only part of the attachment sheet and missed the sticker tray's inner surface. Version 0.75 targets the native panel roots and their inner media/sticker surfaces through the existing view background hook, avoiding a recursive traversal of the sticker grid and leaving artwork and chat wallpaper intact. For `ViewPropertyAnimator` transitions on those panel roots, the duration now has a 320 ms floor and uses a decelerating interpolator to soften the first reveal. A 15-second screenrecord was captured at 2 fps and a later high-bitrate recording captured the launcher rather than WhatsApp; neither can establish transition smoothness. A warm four-cycle `gfxinfo` sample reported 138 frames with 44 janky (31.88%), 35 slow UI-thread frames and 1 slow bitmap upload; it also includes normal conversation frames and is not an isolated baseline. Further on-device verification is required before claiming the motion or frame-time result is fixed.
+
+### Version 0.76: attachment overlap and tray entrance (2026-12-31)
+
+The attachment hierarchy showed `conversation_attachment_media_grid` and `media_picker_container` beginning 186 px above the gallery fragment and overlapping the lower part of the second action row. Those overlay containers now stay transparent; the gallery fragment and actual sheet surfaces remain AMOLED black, so the Document/Poll/Event row can render over the gallery without changing its native layout. Added a one-shot 280 ms alpha/lift entrance for the attachment and sticker tray roots, reset on detach or hidden visibility so reopening can animate again. This is a visual animation hook, not a performance optimization. Verify entrance and close behavior on-device before claiming smoothness.

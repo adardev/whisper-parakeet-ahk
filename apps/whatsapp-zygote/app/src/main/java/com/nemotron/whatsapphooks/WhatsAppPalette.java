@@ -23,7 +23,7 @@ final class WhatsAppPalette {
     private static final int OLD_OUTGOING=0xff005c4b, OUTGOING=0xff1dab59;
     private static final int OLD_UNREAD=0xff00a884, UNREAD=0xff25d366;
     private static final int OLD_CANVAS=0xff0b141a, OLD_CANVAS_ALT=0xff0a1014, OLD_INPUT_SURFACE=0xff20272b, AMOLED=0xff000000;
-    private static volatile int quoteAccentId, quotedBubbleId, dateWrapperId, stickerRowId, statusId, typingBubbleId;
+    private static volatile int quoteAccentId, dateWrapperId, statusId, typingBubbleId;
     private static volatile boolean loggedSentBubble;
 
     static void install(Context context) {
@@ -65,9 +65,7 @@ final class WhatsAppPalette {
             }
         }));
         quoteAccentId=context.getResources().getIdentifier("quoted_color","id",context.getPackageName());
-        quotedBubbleId=context.getResources().getIdentifier("bubble_quoted_message_frame","id",context.getPackageName());
         dateWrapperId=context.getResources().getIdentifier("date_wrapper","id",context.getPackageName());
-        stickerRowId=context.getResources().getIdentifier("conversation_row_sticker","id",context.getPackageName());
         statusId=context.getResources().getIdentifier("status","id",context.getPackageName());
         typingBubbleId=context.getResources().getIdentifier("typing_indicator_bubble","id",context.getPackageName());
         hookColorResource("getColor",int.class);
@@ -92,24 +90,16 @@ final class WhatsAppPalette {
         guard("View.setBackgroundColor",() -> XposedHelpers.findAndHookMethod(View.class,"setBackgroundColor",int.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 View view=(View)p.thisObject;
-                p.args[0]=(isQuotedBubble(view)||isTypingBubble(view))?AMOLED:map((Integer)p.args[0]);
+                p.args[0]=Entry.isTransparentTraySurface(view)?android.graphics.Color.TRANSPARENT:Entry.isAmoledTraySurface(view)?android.graphics.Color.BLACK:isQuoteAccent(view)?android.graphics.Color.TRANSPARENT:isTypingBubble(view)?AMOLED:map((Integer)p.args[0]);
             }
         }));
         guard("quoted reply accent",() -> XposedHelpers.findAndHookMethod(View.class,"setBackground",Drawable.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 View view=(View)p.thisObject;
-                if (isQuoteAccent(view)) p.args[0]=new android.graphics.drawable.ColorDrawable(BLUE);
+                if (Entry.isTransparentTraySurface(view)) p.args[0]=new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT);
+                else if (Entry.isAmoledTraySurface(view)) p.args[0]=new android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK);
+                else if (isQuoteAccent(view)) p.args[0]=new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT);
                 else if (isTypingBubble(view)) p.args[0]=typingBubbleBackground(view);
-                else if (isQuotedBubble(view)) p.args[0]=quotedBubbleBackground(view);
-            }
-        }));
-        guard("quoted reply resource background",() -> XposedHelpers.findAndHookMethod(View.class,"setBackgroundResource",int.class,new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam p) {
-                View view=(View)p.thisObject;
-                if (isQuotedBubble(view)) {
-                    view.setBackground(quotedBubbleBackground(view));
-                    p.setResult(null);
-                }
             }
         }));
         guard("Paint.setColor",() -> XposedHelpers.findAndHookMethod(Paint.class,"setColor",int.class,new XC_MethodHook() {
@@ -196,32 +186,19 @@ final class WhatsAppPalette {
     }
 
     static void onViewReady(View view) {
-        if (isQuoteAccent(view)) view.setBackgroundColor(BLUE);
+        if (isQuoteAccent(view)) view.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         if (isTypingBubble(view)) view.setBackground(typingBubbleBackground(view));
-        if (isQuotedBubble(view)) view.setBackground(quotedBubbleBackground(view));
         if (dateWrapperId!=0 && view.getId()==dateWrapperId && "com.whatsapp".equals(view.getContext().getPackageName())
-                && XposedHelpers.getAdditionalInstanceField(view,"nemotron.sticker.date.listener")==null) {
-            XposedHelpers.setAdditionalInstanceField(view,"nemotron.sticker.date.listener",true);
-            view.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> tintStickerDate(v));
-            view.post(() -> tintStickerDate(view));
+                && XposedHelpers.getAdditionalInstanceField(view,"nemotron.outgoing.date.listener")==null) {
+            XposedHelpers.setAdditionalInstanceField(view,"nemotron.outgoing.date.listener",true);
+            view.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> tintOutgoingDate(v));
+            view.post(() -> tintOutgoingDate(view));
         }
     }
 
     private static boolean isTypingBubble(View view) {
         return typingBubbleId!=0 && view.getId()==typingBubbleId
                 && "com.whatsapp".equals(view.getContext().getPackageName());
-    }
-
-    private static boolean isQuotedBubble(View view) {
-        return quotedBubbleId!=0 && view.getId()==quotedBubbleId
-                && "com.whatsapp".equals(view.getContext().getPackageName());
-    }
-
-    private static Drawable quotedBubbleBackground(View view) {
-        GradientDrawable background=new GradientDrawable();
-        background.setColor(AMOLED);
-        background.setCornerRadius(dp(view,14));
-        return background;
     }
 
     private static Drawable typingBubbleBackground(View view) {
@@ -236,26 +213,20 @@ final class WhatsAppPalette {
         return value*view.getResources().getDisplayMetrics().density;
     }
 
-    private static void tintStickerDate(View date) {
+    private static void tintOutgoingDate(View date) {
         try {
-            View parent=date;
-            while (parent!=null && parent.getId()!=stickerRowId) {
-                android.view.ViewParent next=parent.getParent();
-                parent=next instanceof View?(View)next:null;
-            }
-            if (parent==null) return;
             View status=date.findViewById(statusId);
             boolean outgoing=status!=null && status.getVisibility()==View.VISIBLE;
             if (outgoing) {
-                if (XposedHelpers.getAdditionalInstanceField(date,"nemotron.sticker.date.tinted")==null) {
-                    XposedHelpers.setAdditionalInstanceField(date,"nemotron.sticker.date.original",date.getBackgroundTintList());
-                    XposedHelpers.setAdditionalInstanceField(date,"nemotron.sticker.date.tinted",true);
+                if (XposedHelpers.getAdditionalInstanceField(date,"nemotron.outgoing.date.tinted")==null) {
+                    XposedHelpers.setAdditionalInstanceField(date,"nemotron.outgoing.date.original",date.getBackgroundTintList());
+                    XposedHelpers.setAdditionalInstanceField(date,"nemotron.outgoing.date.tinted",true);
                 }
                 date.setBackgroundTintList(ColorStateList.valueOf(OUTGOING));
-            } else if (XposedHelpers.getAdditionalInstanceField(date,"nemotron.sticker.date.tinted")!=null) {
-                date.setBackgroundTintList((ColorStateList)XposedHelpers.getAdditionalInstanceField(date,"nemotron.sticker.date.original"));
-                XposedHelpers.removeAdditionalInstanceField(date,"nemotron.sticker.date.tinted");
-                XposedHelpers.removeAdditionalInstanceField(date,"nemotron.sticker.date.original");
+            } else if (XposedHelpers.getAdditionalInstanceField(date,"nemotron.outgoing.date.tinted")!=null) {
+                date.setBackgroundTintList((ColorStateList)XposedHelpers.getAdditionalInstanceField(date,"nemotron.outgoing.date.original"));
+                XposedHelpers.removeAdditionalInstanceField(date,"nemotron.outgoing.date.tinted");
+                XposedHelpers.removeAdditionalInstanceField(date,"nemotron.outgoing.date.original");
             }
         } catch (Throwable ignored) { }
     }
