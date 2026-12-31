@@ -88,7 +88,7 @@ public final class Entry implements IXposedHookLoadPackage {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View view = (View) param.thisObject;
                 try {
-                    if (hooksEnabled && (unwantedAiControl(view) || NativeFilterChrome.blocked(view) || GroupSearch.duplicateHomeSearch(view))) param.args[0] = View.GONE;
+                    if (hooksEnabled && (unwantedAiControl(view) || NativeFilterChrome.blocked(view) || GroupSearch.duplicateHomeSearch(view) || GroupSearch.hideHomeSearchBar(view))) param.args[0] = View.GONE;
                 } catch (RuntimeException ignored) { }
             }
         });
@@ -96,7 +96,7 @@ public final class Entry implements IXposedHookLoadPackage {
         installInsetsHook(ViewGroup.class);
         XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); if (GroupSearch.hideHomeSearchBar(view)) view.setVisibility(View.GONE); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {

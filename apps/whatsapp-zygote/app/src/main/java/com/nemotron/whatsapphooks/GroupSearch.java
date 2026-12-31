@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.content.res.ColorStateList;
 import java.lang.reflect.Proxy;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -11,11 +14,22 @@ import de.robv.android.xposed.XposedHelpers;
 
 /** Route both conversation tabs through WhatsApp's own search screen. */
 final class GroupSearch {
-    private static int homeSearchId,homePagerId;
+    private static int homeSearchId,homePagerId,homeSearchBarId;
     private static final String GROUP_ORIGIN = "nemotron.group.search.origin";
     static void initializeIds(android.content.Context context) {
         homeSearchId=context.getResources().getIdentifier("menuitem_search","id",context.getPackageName());
         homePagerId=context.getResources().getIdentifier("pager","id",context.getPackageName());
+        homeSearchBarId=context.getResources().getIdentifier("my_search_bar","id",context.getPackageName());
+    }
+    static boolean hideHomeSearchBar(View view) {
+        if (!NativePages.enabled || homeSearchBarId==0 || view.getId()!=homeSearchBarId) return false;
+        android.content.Context context=view.getContext();
+        while (context instanceof android.content.ContextWrapper && !(context instanceof Activity)) {
+            android.content.Context next=((android.content.ContextWrapper)context).getBaseContext();
+            if (next==null || next==context) return false;
+            context=next;
+        }
+        return context instanceof Activity && "com.whatsapp.home.ui.HomeActivity".equals(context.getClass().getName());
     }
     static boolean duplicateHomeSearch(View view) {
         if (!NativePages.enabled || homeSearchId==0 || view.getId()!=homeSearchId || homePagerId==0) return false;
@@ -99,7 +113,9 @@ final class GroupSearch {
     }
 
     static void bindToolbar(Activity activity,View root) {
-        if (XposedHelpers.getIntField(activity,"A01") != NativePages.GROUPS) return;
+        int selected=XposedHelpers.getIntField(activity,"A01");
+        bindSearchAction(activity,root,selected);
+        if (selected != NativePages.GROUPS) return;
         int searchId = root.getResources().getIdentifier("search_text","id",activity.getPackageName());
         Object page = XposedHelpers.callMethod(activity,"A4q");
         View pageRoot = page == null || NativePages.role(page)!=NativePages.GROUPS ? null : (View)XposedHelpers.callMethod(page,"getView");
@@ -117,5 +133,42 @@ final class GroupSearch {
         int id = root.getResources().getIdentifier("menuitem_search","id",activity.getPackageName());
         View icon = root.findViewById(id);
         if (icon != null && icon.getVisibility() != View.GONE) icon.setVisibility(View.GONE);
+    }
+
+    private static void bindSearchAction(Activity activity,View root,int selected) {
+        int overflowId=activity.getResources().getIdentifier("menuitem_overflow","id",activity.getPackageName());
+        View overflow=overflowId==0?null:root.findViewById(overflowId);
+        if (overflow==null || !(overflow.getParent() instanceof ViewGroup)) return;
+        ViewGroup menu=(ViewGroup)overflow.getParent();
+        View existing=menu.findViewWithTag("nemotron.home.search.action");
+        boolean visible=selected==NativePages.CHATS || selected==NativePages.GROUPS;
+        if (!visible) {
+            if (existing!=null && existing.getVisibility()!=View.GONE) existing.setVisibility(View.GONE);
+            return;
+        }
+        ImageButton button;
+        if (existing instanceof ImageButton) button=(ImageButton)existing;
+        else {
+            button=new ImageButton(activity);
+            button.setTag("nemotron.home.search.action");
+            button.setId(View.generateViewId());
+            int icon=activity.getResources().getIdentifier("abc_ic_search_api_material","drawable",activity.getPackageName());
+            if (icon==0) icon=android.R.drawable.ic_menu_search;
+            button.setImageResource(icon);
+            button.setImageTintList(ColorStateList.valueOf(0xfff7f8fa));
+            android.util.TypedValue background=new android.util.TypedValue();
+            if (activity.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless,background,true) && background.resourceId!=0)
+                button.setBackgroundResource(background.resourceId);
+            else button.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            button.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            button.setOnClickListener(v -> XposedHelpers.callMethod(activity,"Czb"));
+            int size=Math.round(48*activity.getResources().getDisplayMetrics().density);
+            int index=menu.indexOfChild(overflow);
+            menu.addView(button,Math.max(0,index),new LinearLayout.LayoutParams(size,size));
+        }
+        String label=selected==NativePages.GROUPS?"Search group chats":"Search";
+        button.setContentDescription(label);
+        button.setTooltipText(label);
+        if (button.getVisibility()!=View.VISIBLE) button.setVisibility(View.VISIBLE);
     }
 }

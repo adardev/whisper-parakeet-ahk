@@ -12,18 +12,18 @@ Una segunda implementación mediante Zygisk directo podría mantener el APK orig
 
 ## Fuente en Git
 
-El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara WhatsApp y SystemUI en `app/src/main/res/values/arrays.xml`. SystemUI solo recibe el hook estrecho que recolorea el splash cuando el paquete de destino es WhatsApp. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.49 (`versionCode 49`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
+El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara WhatsApp y SystemUI en `app/src/main/res/values/arrays.xml`. SystemUI solo recibe el hook estrecho que recolorea el splash cuando el paquete de destino es WhatsApp. El artefacto versionado `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.56 (`versionCode 56`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
 
 ## Funciones documentadas
 
 - Reordena las páginas nativas Chats, Groups, Updates y You, y mantiene Chats/Groups como fragmentos y listas separados.
 - Aplica filtros reales de conversaciones para que Chats y Groups no mezclen chats privados y grupales, incluso cuando WhatsApp vuelve a asignar la consulta nativa.
-- Conserva búsqueda nativa de grupos y mantiene la interacción del pager.
+- Chats y Groups usan un botón de búsqueda en el encabezado. Abre la búsqueda nativa; en Groups se conserva el filtro de grupos. Updates mantiene su búsqueda nativa y el pager sigue siendo interactivo.
 - Personaliza la barra flotante y los encabezados, FAB, transiciones de Home y controles de conversación sin sustituir las vistas nativas de envío, llamada ni navegación.
-- Aplica de forma persistente la paleta elegida a recursos, texto, spans y tintes nativos de WhatsApp; tintes dirigidos al drawable de la burbuja enviada preservan su forma y los entrantes mantienen el color original: ticks/menciones/respuestas en `#0091ff`, burbuja enviada en `#1DAB59` y divisor de no leídos en `#25D366`. Mantiene el título de WhatsApp en verde y dibuja las actividades bajo barras transparentes y la zona de cámara, conservando la entrega nativa de insets al teclado.
+- Aplica la paleta elegida a recursos, texto, spans y tintes nativos de WhatsApp: ticks/menciones/respuestas en `#0091ff`, burbuja enviada en `#1DAB59`, burbuja recibida en negro y divisor de no leídos en `#25D366`. La selección nativa de temas todavía puede entrar en conflicto con los tintes de burbuja: integrar el color predeterminado con esa selección sigue pendiente. Mantiene el título de WhatsApp en verde y dibuja las actividades bajo barras transparentes y la zona de cámara, conservando la entrega nativa de insets al teclado.
 - Conserva el splash original de WhatsApp y recolorea su icono y la marca `Meta` a `#25D366`, conservando `from` en gris. La superficie AMOLED de Home se aplica al adjuntar cada vista para evitar recorridos repetidos del árbol visual.
 - La paleta sustituye los tonos de superficie identificados por negro `#000000` y dibuja en negro las pastillas personalizadas; se conservan los fondos de pantalla de las conversaciones. El splash se desvanece cuando la lista y la navegación están preparadas, con un límite de espera para que una lista vacía no bloquee la apertura.
-- En conversaciones, el botón nativo de adjuntar se presenta como `+` a la izquierda; el selector nativo de emojis y stickers se sitúa a la derecha y se oculta el botón directo de cámara. La cámara sigue disponible en el menú de adjuntos. La burbuja de hora de stickers enviados usa el mismo verde que los mensajes enviados.
+- En conversaciones, el botón nativo de adjuntar se presenta como `+` a la izquierda; el selector nativo de emojis y stickers se sitúa a la derecha y se oculta el botón directo de cámara. La cámara sigue disponible en el menú de adjuntos. La burbuja de hora de stickers enviados y el botón de audio usan el mismo verde que los mensajes enviados.
 - Añade los controles locales de ads de Updates y elementos retenidos/eliminados documentados en `UpdatesAds.java` y `RetainedItems.java`.
 - Intenta mantener disponibles los medios View Once recibidos y también copia los archivos aún accesibles al cerrar el visor. La reproducción repetida requiere una prueba real y no recupera archivos ya eliminados.
 

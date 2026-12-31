@@ -147,7 +147,7 @@ final class HomeChrome {
     }
 
     private static void extendList(View list,LinearLayout parent,View search) {
-        if (list.getHeight()==0 || search.getHeight()==0) return;
+        if (list.getHeight()==0) return;
         LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)list.getLayoutParams();
         int[] original=(int[])XposedHelpers.getAdditionalInstanceField(list,LIST_STATE);
         if (original==null) {
@@ -175,6 +175,15 @@ final class HomeChrome {
             list.setLayoutParams(params);
         }
         int padding=original[1]+extension;
+        if (search.getVisibility()==View.GONE) {
+            View toolbar=find(list.getRootView(),"toolbar");
+            if (toolbar!=null && toolbar.getHeight()>0) {
+                int[] toolbarLocation=new int[2],parentLocation=new int[2];
+                toolbar.getLocationOnScreen(toolbarLocation);
+                parent.getLocationOnScreen(parentLocation);
+                padding=Math.max(padding,toolbarLocation[1]+toolbar.getHeight()-parentLocation[1]-dp(list,4));
+            }
+        }
         if (list.getPaddingTop()!=padding) list.setPadding(list.getPaddingLeft(),padding,list.getPaddingRight(),list.getPaddingBottom());
         if (list instanceof ViewGroup && ((ViewGroup)list).getClipToPadding()) ((ViewGroup)list).setClipToPadding(false);
         if (list.getTop()==0 && Boolean.TRUE.equals(XposedHelpers.getAdditionalInstanceField(list,"nemotron.home.list.anchor.pending")) &&
@@ -192,7 +201,7 @@ final class HomeChrome {
         clear(search);
         float elevation=Math.max(dp(search,8),list.getZ()+dp(search,4));
         if (search.getZ()<elevation) search.setZ(elevation);
-        View inner=find(search,"search_bar_inner_layout");
+        View inner=search.getVisibility()==View.GONE?null:find(search,"search_bar_inner_layout");
         if (inner!=null) {
             if (android.os.Build.VERSION.SDK_INT>=26 && inner.getDefaultFocusHighlightEnabled()) inner.setDefaultFocusHighlightEnabled(false);
             Drawable opaque=(Drawable)XposedHelpers.getAdditionalInstanceField(inner,"nemotron.home.opaque.search");

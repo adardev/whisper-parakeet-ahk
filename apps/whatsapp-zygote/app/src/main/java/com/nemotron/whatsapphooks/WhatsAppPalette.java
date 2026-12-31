@@ -37,21 +37,23 @@ final class WhatsAppPalette {
                     if (state==null) return;
                     Drawable drawable=(Drawable)XposedHelpers.getObjectField(state,"A05");
                     Object tinted=XposedHelpers.getAdditionalInstanceField(state,"nemotron.outgoing.tint");
-                    if (!XposedHelpers.getBooleanField(key,"A02")) {
+                    boolean outgoing=XposedHelpers.getBooleanField(key,"A02");
+                    int color=outgoing?OUTGOING:AMOLED;
+                    Object priorColor=XposedHelpers.getAdditionalInstanceField(state,"nemotron.bubble.color");
+                    if (drawable==tinted && Integer.valueOf(color).equals(priorColor)) return;
+                    if (drawable==tinted) {
                         Object original=XposedHelpers.getAdditionalInstanceField(state,"nemotron.outgoing.original");
-                        if (drawable==tinted && original instanceof Drawable) XposedHelpers.setObjectField(state,"A05",original);
-                        XposedHelpers.removeAdditionalInstanceField(state,"nemotron.outgoing.tint");
-                        XposedHelpers.removeAdditionalInstanceField(state,"nemotron.outgoing.original");
-                        return;
+                        if (original instanceof Drawable) drawable=(Drawable)original;
                     }
-                    if (drawable==null || drawable==tinted) return;
+                    if (drawable==null) return;
                     Drawable.ConstantState original=drawable.getConstantState();
                     if (original==null) return;
                     XposedHelpers.setAdditionalInstanceField(state,"nemotron.outgoing.original",drawable);
                     drawable=original.newDrawable(((View)p.thisObject).getResources()).mutate();
-                    drawable.setColorFilter(new android.graphics.PorterDuffColorFilter(OUTGOING,PorterDuff.Mode.SRC_IN));
+                    drawable.setColorFilter(new android.graphics.PorterDuffColorFilter(color,PorterDuff.Mode.SRC_IN));
                     XposedHelpers.setObjectField(state,"A05",drawable);
                     XposedHelpers.setAdditionalInstanceField(state,"nemotron.outgoing.tint",drawable);
+                    XposedHelpers.setAdditionalInstanceField(state,"nemotron.bubble.color",color);
                     if (!loggedSentBubble) {
                         loggedSentBubble=true;
                         de.robv.android.xposed.XposedBridge.log("Nemotron: outgoing bubble draw state tinted "+drawable.getClass().getName());

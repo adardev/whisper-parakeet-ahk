@@ -5,8 +5,10 @@ import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
+import android.content.res.ColorStateList;
 import android.view.View;
 import android.widget.ImageView;
+import de.robv.android.xposed.XposedHelpers;
 
 /** Arranges the existing composer controls without replacing their actions. */
 final class ComposerChrome {
@@ -14,9 +16,29 @@ final class ComposerChrome {
         View attach=find(root,"input_attach_button");
         View emoji=find(root,"emoji_picker_btn");
         View camera=find(root,"camera_btn");
+        View microphone=find(root,"voice_note_btn");
+        View sendContainer=find(root,"send_container");
+        View actionButton=find(root,"conversation_entry_action_button");
         if (!(attach instanceof ImageView) || !(emoji instanceof ImageView)
                 || attach.getParent()!=emoji.getParent()) return;
         if (camera!=null && camera.getVisibility()!=View.GONE) camera.setVisibility(View.GONE);
+        boolean recordingButton=microphone!=null && microphone.getVisibility()==View.VISIBLE;
+        for (View target:new View[]{microphone,sendContainer,actionButton}) {
+            if (target==null) continue;
+            if (recordingButton && target.getBackground()!=null) {
+                if (XposedHelpers.getAdditionalInstanceField(target,"nemotron.microphone.tint.saved")==null) {
+                    XposedHelpers.setAdditionalInstanceField(target,"nemotron.microphone.tint.original",target.getBackgroundTintList());
+                    XposedHelpers.setAdditionalInstanceField(target,"nemotron.microphone.tint.saved",true);
+                }
+                ColorStateList tint=target.getBackgroundTintList();
+                if (tint==null || tint.getDefaultColor()!=0xff1dab59)
+                    target.setBackgroundTintList(ColorStateList.valueOf(0xff1dab59));
+            } else if (!recordingButton && XposedHelpers.getAdditionalInstanceField(target,"nemotron.microphone.tint.saved")!=null) {
+                target.setBackgroundTintList((ColorStateList)XposedHelpers.getAdditionalInstanceField(target,"nemotron.microphone.tint.original"));
+                XposedHelpers.removeAdditionalInstanceField(target,"nemotron.microphone.tint.saved");
+                XposedHelpers.removeAdditionalInstanceField(target,"nemotron.microphone.tint.original");
+            }
+        }
         ImageView button=(ImageView)attach;
         if (!(button.getDrawable() instanceof PlusDrawable)) button.setImageDrawable(new PlusDrawable(button));
         if (attach.getWidth()>0 && emoji.getWidth()>0) {
