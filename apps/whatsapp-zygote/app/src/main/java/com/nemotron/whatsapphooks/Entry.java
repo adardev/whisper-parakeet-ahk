@@ -100,7 +100,7 @@ public final class Entry implements IXposedHookLoadPackage {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View view = (View) param.thisObject;
                 try {
-                    if (hooksEnabled && (unwantedAiControl(view) || NativeFilterChrome.blocked(view) || GroupSearch.duplicateHomeSearch(view) || GroupSearch.hideHomeSearchBar(view))) param.args[0] = View.GONE;
+                    if (hooksEnabled && (unwantedAiControl(view) || NativeFilterChrome.blocked(view) || GroupSearch.hideHomeSearchBar(view))) param.args[0] = View.GONE;
                 } catch (RuntimeException ignored) { }
             }
         });
@@ -108,17 +108,12 @@ public final class Entry implements IXposedHookLoadPackage {
         installInsetsHook(ViewGroup.class);
         XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); if (GroupSearch.hideHomeSearchBar(view)) view.setVisibility(View.GONE); }
-            }
-        });
-        XposedHelpers.findAndHookMethod(ViewGroup.class,"onViewAdded",View.class,new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) GroupSearch.onToolbarChildAdded((View)p.args[0]);
+                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); if (GroupSearch.hideHomeSearchBar(view)) view.setVisibility(View.GONE); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); FloatingBar.tintHomeTitle(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); FloatingBar.tintHomeTitle(view); }
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageDrawable",android.graphics.drawable.Drawable.class,new XC_MethodHook() {
@@ -128,7 +123,7 @@ public final class Entry implements IXposedHookLoadPackage {
         });
         XposedHelpers.findAndHookMethod(View.class,"setContentDescription",CharSequence.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); GroupSearch.suppressDuplicateHomeSearch(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setAlpha",float.class,new XC_MethodHook() {
@@ -147,7 +142,7 @@ public final class Entry implements IXposedHookLoadPackage {
         });
         XposedHelpers.findAndHookMethod(ViewGroup.class,"drawChild",android.graphics.Canvas.class,View.class,long.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (hooksEnabled && (unwantedAiControl((View)p.args[1]) || NativeFilterChrome.blocked((View)p.args[1]) || GroupSearch.duplicateHomeSearch((View)p.args[1]))) p.setResult(false);
+                if (hooksEnabled && (unwantedAiControl((View)p.args[1]) || NativeFilterChrome.blocked((View)p.args[1]))) p.setResult(false);
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageMatrix",android.graphics.Matrix.class,new XC_MethodHook() {
@@ -239,6 +234,7 @@ public final class Entry implements IXposedHookLoadPackage {
                             if (activity.isFinishing() || !root.isAttachedToWindow()) return;
                             FeatureSettings.bindEntry(activity,root);
                             FloatingBar.install(activity,root);
+                            GroupSearch.ensureHomeSearchWhenReady(activity,root);
                         };
                         @Override public void onGlobalLayout() {
                             if (pending) return;
@@ -248,7 +244,7 @@ public final class Entry implements IXposedHookLoadPackage {
                     });
                 }
                 FloatingBar.install(activity,root);
-                root.post(() -> { FloatingBar.install(activity, root); FloatingBar.resume(root); });
+                root.post(() -> { FloatingBar.install(activity, root); FloatingBar.resume(root); GroupSearch.ensureHomeSearchWhenReady(activity,root); });
             }
         });
         XposedHelpers.findAndHookMethod(Activity.class,"onCreate",android.os.Bundle.class,new XC_MethodHook() {

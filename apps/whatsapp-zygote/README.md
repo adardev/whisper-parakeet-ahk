@@ -12,13 +12,14 @@ Una segunda implementación mediante Zygisk directo podría mantener el APK orig
 
 ## Fuente en Git
 
-El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara WhatsApp y SystemUI en `app/src/main/res/values/arrays.xml`. SystemUI solo recibe el hook estrecho que recolorea el splash cuando el paquete de destino es WhatsApp. El artefacto `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.80 (`versionCode 80`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
+El proyecto Android Gradle está completo en esta carpeta. Las clases de hook están en `app/src/main/java/com/nemotron/whatsapphooks/`; el scope LSPosed declara WhatsApp y SystemUI en `app/src/main/res/values/arrays.xml`. SystemUI solo recibe el hook estrecho que recolorea el splash cuando el paquete de destino es WhatsApp. El artefacto `Nemotron-WhatsApp-Hooks.apk` corresponde a la versión 0.93 (`versionCode 93`). La investigación funcional y el registro de cambios están en [`INVESTIGATION.md`](INVESTIGATION.md).
 
 ## Funciones documentadas
 
 - Reordena las páginas nativas Chats, Groups, Updates y You, y mantiene Chats/Groups como fragmentos y listas separados.
 - Aplica filtros reales de conversaciones para que Chats y Groups no mezclen chats privados y grupales, incluso cuando WhatsApp vuelve a asignar la consulta nativa.
 - Chats y Groups usan un botón de búsqueda en el encabezado. Abre la búsqueda nativa; en Groups se conserva el filtro de grupos. Updates mantiene su búsqueda nativa y el pager sigue siendo interactivo.
+- La lupa superior de Chats/Groups usa el elemento nativo de WhatsApp sin reengancharlo durante la transición del pager; así se evita el bloqueo del hilo UI que introdujo el intento de estabilización anterior.
 - Personaliza la barra flotante y los encabezados, FAB, transiciones de Home y controles de conversación sin sustituir las vistas nativas de envío, llamada ni navegación.
 - Aplica la paleta elegida a recursos, texto, spans y tintes nativos de WhatsApp: ticks/menciones/respuestas en `#0091ff`, burbuja enviada en `#1DAB59` y divisor de no leídos en `#25D366`. Las burbujas recibidas conservan el color nativo del tema de WhatsApp. La selección nativa de temas todavía puede entrar en conflicto con los tintes de burbuja: integrar el color predeterminado con esa selección sigue pendiente. Mantiene el título de WhatsApp en verde y dibuja las actividades bajo barras transparentes y la zona de cámara, conservando la entrega nativa de insets al teclado.
 - Conserva el splash original de WhatsApp y recolorea su icono y la marca `Meta` a `#25D366`, conservando `from` en gris. La superficie AMOLED de Home se aplica al adjuntar cada vista para evitar recorridos repetidos del árbol visual.

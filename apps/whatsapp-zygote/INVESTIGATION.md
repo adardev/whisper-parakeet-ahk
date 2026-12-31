@@ -4,7 +4,7 @@ This standalone LSPosed module is scoped to stock `com.whatsapp` and to SystemUI
 
 ## Native pages
 
-`NativePages.java` hooks `X.12r.A06()` to reorder the native tab IDs from `[200, 300, 600, 400, 900]` to `[200, 600, 300, 900]`. The original ViewPager, adapter and page-change callbacks remain responsible for horizontal gestures and animations. `X.1Lm.A0N()` creates a second `ConversationsFragment` for ID 600. Fragment and controller roles are tracked per instance, with a fragment tag fallback for restored pages. Chats applies `ONE_ON_ONE_FILTER`; Groups applies `GROUP_FILTER`. Each has a separate list and scroll state. The initial query is applied when the fragment's view is created, including on a cold start.
+`NativePages.java` hooks `X.12r.A06()` to reorder the native tab IDs from `[200, 300, 600, 400, 900]` to `[200, 600, 300, 900]`. The original ViewPager, adapter and page-change callbacks remain responsible for horizontal gestures and animations. `X.1Lm.A0N()` creates a second `ConversationsFragment` for ID 600. Fragment and controller roles are tracked per instance, with a fragment tag fallback for restored pages. Chats queries `ALL_FILTER` and removes only group JIDs at the list boundary; Groups applies `GROUP_FILTER`. Each has a separate list and scroll state. The initial query is applied when the fragment's view is created, including on a cold start.
 
 `GroupSearch.java` opens the original WhatsApp search screen with its built-in Groups filter. The native search controller receives a conversation-page identity for its search route, while the native pager keeps the independent Groups fragment. The native Groups token limits search to group conversations and enables the built-in results and message search. The duplicate toolbar search action is hidden.
 
@@ -225,3 +225,51 @@ The first post-fix capture still contained short missing-action intervals around
 ### Version 0.80: keep one search action across Chats/Groups (2026-12-31)
 
 The user reports the magnifier still blinks after version 0.79. Source review found that the native WhatsApp search view was suppressed only on Groups while the stable custom toolbar action was present on both Chats and Groups. Version 0.80 suppresses the native copy on both pager pages, leaving the same custom toolbar action in place through the swipe. This is a source-based diagnosis; the device is currently absent from ADB, so on-device capture and confirmation remain outstanding.
+
+### Version 0.81: restore toolbar search after detach (2026-12-31)
+
+After the device returned, a 59.94 fps recording on version 0.80 still showed transition frames where the whole toolbar and magnifier disappeared, then the magnifier returned before the title. Added a bounded rebind loop when the custom search, native search, or overflow action detaches, so the single search action is restored as soon as the replacement native toolbar attaches. Verify by another navigation recording; the screenshot sequence demonstrated the blink remains on 0.80.
+
+### Version 0.82: rebind search from pager selection (2026-12-31)
+
+The 0.81 recording still showed a brief toolbar gap during a tab transition. The pager callback was refreshing the toolbar background but not explicitly rebinding the search action. It now refreshes both on the next UI turn and again after 300 ms, in addition to the detach recovery. Device recording is required to confirm that the magnifier no longer blinks.
+
+### Version 0.83: hold the Chats/Groups toolbar visible (2026-12-31)
+
+The 0.82 recording still showed a transition frame with the toolbar search missing along with other toolbar children. The active Chats/Groups toolbar, overflow action, and custom search action now ignore transient visibility and alpha fades. Other tabs and the separate search screen are outside this guard. Record the same navigation sequence to verify the result and confirm search navigation remains functional.
+
+### Version 0.84: retain WhatsApp's native search action (2026-12-31)
+
+The 0.83 recording still showed the magnifier missing mid-transition. The custom toolbar `ImageButton` and native-search suppression are removed; Chats and Groups now retain WhatsApp's original `menuitem_search`, whose normal click path is already routed through the existing group-search filter hooks. Toolbar rebind now targets the native action. Verify repeated swipes and opening search from both tabs.
+
+### Version 0.85: preserve native search view during page changes (2026-12-31)
+
+The 0.84 recording shows the native search view missing while the toolbar menu itself remains in place. Chats/Groups now prevent the pager transition from removing the native search child from its parent (including indexed removal), while retaining the earlier visibility and alpha guard. Verify the icon remains present mid-swipe and that it still opens the correct Chats/Groups search.
+
+### Version 0.86: remove blocking view-removal hook (2026-12-31)
+
+The 0.85 removal guard caused WhatsApp's UI thread to stall during navigation. Removed the `ViewGroup.removeView`/`removeViewAt` interception and rebuilt immediately. This avoids the ANR regression; the search blink remains unresolved pending a safer toolbar lifecycle fix.
+
+### Version 0.87: return toolbar ownership to WhatsApp (2026-12-31)
+
+The 0.86 check still reproduced an ANR and showed the magnifier absent from the captured Home screen. Removed the remaining global visibility/alpha enforcement and toolbar detach/rebind loop for the search action. WhatsApp now owns the native search item and its pager lifecycle; the module keeps only the existing group-search routing/filter behavior and no longer manipulates the home toolbar during page changes. A direct page check then showed that the native item stays on Groups but is absent on Chats.
+
+### Version 0.88: restore native search after page selection (2026-12-31)
+
+Version 0.87 opens without an ANR. The native magnifier is present on Groups and missing on Chats. Version 0.88 tested setting visibility only when WhatsApp's existing `menuitem_search` view is available; on Chats that view is not in the hierarchy, so this is insufficient.
+
+### Version 0.89: one persistent Chats/Groups search action (2026-12-31)
+
+Version 0.89 attempted to insert one compact action beside the existing overflow item when Chats or Groups is selected, reusing it across both pages and routing taps to WhatsApp's existing `Czb` controller. Device capture showed the original Groups magnifier still present and no replacement in Chats, so the entry path did not run as intended.
+
+### Version 0.90: diagnose and bind the shared search action (2026-12-31)
+
+Removed the `homeSearchId` early-return condition so creating the shared action does not depend on resolving a resource ID for a view absent from Chats. Added a narrow diagnostic for page selection and overflow availability. Validate toolbar insertion, native search launch, and rapid Chats/Groups swipes before treating the regression as repaired.
+
+### Version 0.92: retry cold-start search and retain verified chats (2026-12-31)
+
+The user reports that the Amazon Verification conversation appears briefly and then disappears from the mobile Chats list. A device capture confirmed that the cold-start list omitted that conversation, while WhatsApp's native chat search still found it unread. Chats now excludes only group JIDs rather than relying on a fixed allowlist of private JID formats, so service and verified accounts remain eligible. The same capture showed the magnifier missing after cold start. Home search binding now receives the actual HomeActivity and retries through initial pager setup; a cold-start hierarchy showed one Search action and tapping it opened WhatsApp's native search. Do not open or mark the Amazon message read during this verification.
+
+### Version 0.93: include verified/service rows in Chats query (2026-12-31)
+
+The 0.92 cold-start capture still omitted Amazon from the normal Chats list despite the broadened JID check. The native query was still narrowed to `ONE_ON_ONE_FILTER` before that check ran. Chats now queries `ALL_FILTER` and then removes only group JIDs at the list boundary; Groups remains on `GROUP_FILTER`. Version 0.93 was cold-started and captured: the Amazon Verification row was present at both the 2-second and 6-second hierarchy checks and remained visible in the recording after the list refreshed. The magnifier was also present in both checks. The message itself was not opened.

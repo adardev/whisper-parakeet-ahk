@@ -132,8 +132,12 @@ final class PageFilters {
             if (groupJid.isInstance(jid)) return role == NativePages.GROUPS;
             if (privateJid.isInstance(jid)) return role == NativePages.CHATS;
             String raw = (String)XposedHelpers.callMethod(jid,"getRawString");
-            if (role == NativePages.GROUPS) return raw != null && raw.endsWith("@g.us");
-            return raw != null && (raw.endsWith("@s.whatsapp.net") || raw.endsWith("@lid") || raw.endsWith("@c.us") || raw.endsWith("@hosted") || raw.endsWith("@hosted.lid"));
+            if (raw == null) return true;
+            if (role == NativePages.GROUPS) return raw.endsWith("@g.us");
+            // Chats is the catch-all for non-group conversations. WhatsApp has
+            // added verified/service JID formats beyond UserJid over time; an
+            // allowlist here hid legitimate accounts (including OTP senders).
+            return role == NativePages.CHATS && !raw.endsWith("@g.us");
         } catch (Throwable ignored) { return true; } // non-conversation adapter entries
     }
 }

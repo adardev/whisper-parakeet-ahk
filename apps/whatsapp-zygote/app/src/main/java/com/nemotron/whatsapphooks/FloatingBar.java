@@ -82,7 +82,6 @@ final class FloatingBar {
         if (!"Groups".contentEquals(groups.getContentDescription() == null ? "" : groups.getContentDescription())) groups.setContentDescription("Groups");
         int selected = XposedHelpers.getIntField(a, "A01");
         setSectionTitle(root, selected == NativePages.GROUPS ? "Groups" : "WhatsApp");
-        GroupSearch.bindToolbar(a, root);
         HomeChrome.apply(root,selected);
         alignUpdatesBadge(a,updates);
 

@@ -96,11 +96,10 @@ final class NativePages {
                 if (!old.equals(current)) {
                     XposedBridge.log("Nemotron pager selected " + old + " -> " + current);
                     View pagerView=(View)p.thisObject;
-                    int searchId=pagerView.getResources().getIdentifier("menuitem_search","id",pagerView.getContext().getPackageName());
-                    View search=searchId==0?null:pagerView.getRootView().findViewById(searchId);
-                    if (search!=null) GroupSearch.suppressDuplicateHomeSearch(search);
                     Runnable refresh=() -> {
-                        if (pagerView.isAttachedToWindow()) HomeChrome.apply(pagerView.getRootView(),CHATS);
+                        if (!pagerView.isAttachedToWindow()) return;
+                        GroupSearch.ensureHomeSearch(pagerView);
+                        HomeChrome.apply(pagerView.getRootView(),CHATS);
                     };
                     pagerView.post(refresh);
                     pagerView.postDelayed(refresh,300);
@@ -161,6 +160,10 @@ final class NativePages {
         return 0;
     }
     static void filter(Object query, int role) {
-        if (query != null && (role == CHATS || role == GROUPS)) XposedHelpers.setObjectField(query, "A04", new ArrayList<>(Collections.singletonList(role == GROUPS ? "GROUP_FILTER" : "ONE_ON_ONE_FILTER")));
+        if (query != null && (role == CHATS || role == GROUPS)) {
+            // Query all conversations first on Chats, then remove only group JIDs
+            // at the list boundary. ONE_ON_ONE_FILTER omits verified/service JIDs.
+            XposedHelpers.setObjectField(query, "A04", new ArrayList<>(Collections.singletonList(role == GROUPS ? "GROUP_FILTER" : "ALL_FILTER")));
+        }
     }
 }
