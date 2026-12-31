@@ -38,7 +38,10 @@ final class WhatsAppPalette {
                     Drawable drawable=(Drawable)XposedHelpers.getObjectField(state,"A05");
                     Object tinted=XposedHelpers.getAdditionalInstanceField(state,"nemotron.outgoing.tint");
                     boolean outgoing=XposedHelpers.getBooleanField(key,"A02");
-                    int color=outgoing?OUTGOING:AMOLED;
+                    // Keep WhatsApp's native incoming-message fill. Only sent
+                    // bubbles use the chosen Nemotron palette color.
+                    if (!outgoing) return;
+                    int color=OUTGOING;
                     Object priorColor=XposedHelpers.getAdditionalInstanceField(state,"nemotron.bubble.color");
                     if (drawable==tinted && Integer.valueOf(color).equals(priorColor)) return;
                     if (drawable==tinted) {
