@@ -66,7 +66,7 @@ public class SettingsActivity extends Activity {
         root.addView(subtitle);
 
         defaultLiveSwitch = addSwitch(root, "Android Auto: pulsación larga abre Gemini Live",
-                "El toque corto y el doble toque conservan Gemini normal. El evento largo observado (triggerType 14) abre Live; otra pulsación larga cierra la sesión tras iniciar Live.");
+                "Intenta abrir Live con algunos eventos de voz del auto. La compatibilidad del botón del volante está en diagnóstico.");
         autoAuthSwitch = addSwitch(root, "锁屏进入 Live",
                 "允许锁屏/熄屏时直接进入 Live；关闭后锁屏唤醒不会绕过解锁，"
                         + "即使“默认进入 Live”已开启。");

@@ -50,6 +50,8 @@ public final class LiveFix implements IXposedHookLoadPackage {
 
     private static final String MAIN_ACTIVITY =
             "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity";
+    private static final String CAR_GHOST_ACTIVITY =
+            "com.google.android.apps.auto.client.activity.ghost.GhostActivity";
     private static final Uri CAR_CONNECTION_URI =
             Uri.parse("content://androidx.car.app.connection");
     private static final String CAR_CONNECTION_STATE = "CarConnectionState";
@@ -66,8 +68,8 @@ public final class LiveFix implements IXposedHookLoadPackage {
     private static final long SPOOF_MS = 10000L;
     private static final long CONFIG_REFRESH_MS = 1000L;
     private static final long LIVE_STARTUP_GUARD_MS = 3500L;
-    // Observed from Android Auto on the SM-A546E when the wheel voice button
-    // is held. This event enters MainActivity without an action string.
+    // An observed Google entry point; its relationship to the physical wheel
+    // button is not established. Car voice may use a separate service.
     private static final int AA_LONG_PRESS_TRIGGER_TYPE = 14;
 
     private static volatile long spoofUntil = 0L;
@@ -91,7 +93,37 @@ public final class LiveFix implements IXposedHookLoadPackage {
         hookActivities(lp.classLoader);
         hookKeyguard(lp.classLoader);
         hookLiveService(lp.classLoader);
+        hookCarIntentDiagnostics(lp.classLoader);
         XposedBridge.log(TAG + "active in " + lp.processName);
+    }
+
+    /** Log only event metadata, never transcript or serialized event contents. */
+    private static void hookCarIntentDiagnostics(ClassLoader cl) {
+        try {
+            Class<?> carHost = XposedHelpers.findClass("dgws", cl);
+            XposedBridge.hookAllMethods(carHost, "aa", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        Intent i = param.args.length > 0 && param.args[0] instanceof Intent
+                                ? (Intent) param.args[0] : null;
+                        Object event = param.args.length > 1 ? param.args[1] : null;
+                        byte[] encoded = event == null ? null
+                                : (byte[]) XposedHelpers.callMethod(event, "e");
+                        Bundle extras = i == null ? null : i.getExtras();
+                        XposedBridge.log(TAG + "car intent metadata action="
+                                + (i == null ? null : i.getAction())
+                                + "; keys=" + (extras == null ? "[]" : extras.keySet())
+                                + "; eventBytes=" + (encoded == null ? -1 : encoded.length)
+                                + "; eventHash=" + (encoded == null ? 0 : java.util.Arrays.hashCode(encoded)));
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + "car intent metadata unavailable: " + t.getClass().getSimpleName());
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+            // Obfuscated class names can change between Google versions.
+        }
     }
 
     private static void hookActivities(ClassLoader cl) {
@@ -179,6 +211,11 @@ public final class LiveFix implements IXposedHookLoadPackage {
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
                         Activity activity = (Activity) param.thisObject;
+                        if (activity.getClass().getName().equals(CAR_GHOST_ACTIVITY)) {
+                            XposedBridge.log(TAG + "car ghost resumed; display="
+                                    + activity.getDisplay().getDisplayId()
+                                    + "; intentAction=" + activity.getIntent().getAction());
+                        }
                         if (!activity.getClass().getName().contains(MAIN_ACTIVITY)) {
                             return;
                         }
@@ -239,7 +276,12 @@ public final class LiveFix implements IXposedHookLoadPackage {
                             return;
                         }
                         activity.startActivity(buildLiveIntent(activity, voiceIntent));
-                        activity.finish();
+                        // MainActivity is singleTop: startActivity can deliver the
+                        // Live intent back to this same instance. Finishing it
+                        // here would immediately close the destination as well.
+                        if (!activity.getClass().getName().contains(MAIN_ACTIVITY)) {
+                            activity.finish();
+                        }
                         XposedBridge.log(TAG + "Android Auto long press routed to Gemini Live; triggerType="
                                 + voiceIntent.getIntExtra("triggerType", -1));
                     } catch (Throwable t) {
