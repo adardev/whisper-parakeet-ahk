@@ -43,6 +43,17 @@ packages_action() {
   case "$out" in *'__NEMO_ACTION__'*) log "packages_$mode: $(printf '%s' "$out" | tail -n 1)";; *) log "packages_$mode failed: $(printf '%s' "$out" | tail -n 1)";; esac
 }
 
+# A user-selected media player must be allowed to keep its audio session and
+# network path alive after screen-off. Samsung's forced deep idle can kill the
+# audio focus while the app process remains present, and hiding GMS can also
+# take down YouTube Music. Inspect AudioPlaybackConfiguration at the 30 s
+# boundary so ordinary screen-off savings still run when nothing is playing.
+active_media_playback() {
+  dumpsys audio 2>/dev/null \
+    | grep 'AudioPlaybackConfiguration' \
+    | grep -Eq 'state:started .*usage=USAGE_MEDIA'
+}
+
 restore_on_wake() {
   sh "$MODDIR/nemotron-root-actions.sh" doze-unforce >/dev/null 2>&1 || true
   apps=$(pref_items auto_freeze_apps)
@@ -82,9 +93,24 @@ freeze_after_delay() {
       exit 0
     fi
 
+    media_active=false
+    if active_media_playback; then
+      media_active=true
+      log 'active media playback detected at freeze boundary'
+    fi
+
     apps=$(pref_items auto_freeze_apps)
     set --
-    for pkg in $apps; do valid_package "$pkg" && set -- "$@" "$pkg"; done
+    for pkg in $apps; do
+      valid_package "$pkg" || continue
+      # YouTube Music can depend on Google Play services for its background
+      # playback path. Keep GMS visible while any media player is active.
+      if [ "$media_active" = true ] && [ "$pkg" = com.google.android.gms ]; then
+        log 'freeze skipped for com.google.android.gms during active media playback'
+        continue
+      fi
+      set -- "$@" "$pkg"
+    done
     if [ "$#" -gt 0 ]; then
       packages_action freeze "$@"
     fi
@@ -95,7 +121,11 @@ freeze_after_delay() {
     done
 
     if [ "$(pref_bool auto_freeze_doze)" = true ]; then
-      sh "$MODDIR/nemotron-root-actions.sh" doze-force >/dev/null 2>&1 || log 'force-idle failed'
+      if [ "$media_active" = true ]; then
+        log 'force-idle skipped during active media playback'
+      else
+        sh "$MODDIR/nemotron-root-actions.sh" doze-force >/dev/null 2>&1 || log 'force-idle failed'
+      fi
     fi
   ) >/dev/null 2>&1 </dev/null &
 }
