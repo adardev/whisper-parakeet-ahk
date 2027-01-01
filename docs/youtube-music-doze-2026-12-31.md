@@ -45,10 +45,22 @@ comportamiento de ahorro habitual sigue igual.
 
 La corrección está en `tools/kernelsu/nemotron-session-patches/auto-freeze-watchdog.sh`
 y ya se instaló en el módulo KernelSU conectado; el watchdog se reinició y la
-versión del dispositivo pasó `sh -n`. Falta una prueba real de más de 60 segundos
-con una sesión activa. El éxito requiere que el audio continúe, que el reproductor
-siga reportando `state:started` y que el watchdog registre `active media playback
-detected` y `force-idle skipped`.
+versión del dispositivo pasó `sh -n`.
+
+## Prueba de pantalla apagada
+
+El 31 de diciembre de 2026 se inició la prueba con YouTube Music en
+`PLAYING(3)` y un `AudioTrack` del UID de YouTube Music en `state:started`. Se
+hicieron dos ciclos de pantalla apagada. En el primero, el watchdog detectó el
+audio al llegar a los 30 segundos y registró que conservó GMS y omitió
+`force-idle`; a los 80 segundos la sesión seguía en `PLAYING`, el `AudioTrack`
+seguía `started` y `mForceIdle=false`. En el segundo ciclo, la sesión y el track
+siguieron activos durante más de 100 segundos después de apagar la pantalla,
+con `mState=ACTIVE` y `mForceIdle=false`. En ambos ciclos se congeló WhatsApp.
+
+La evidencia confirma que el corte de 30 segundos ya no ocurrió durante estas
+pruebas y que el ahorro de apps restantes siguió funcionando. Conviene repetir
+la comprobación si cambia la versión de YouTube Music o el modo de ahorro.
 
 ## Verificación y recuperación
 
