@@ -58,6 +58,12 @@ sesión seguía en `PLAYING` y el `AudioTrack` en `started`. Esa prueba indica q
 GMS puede ocultarse durante la reproducción observada; la condición que el
 watchdog debe evitar para proteger el audio es el Doze forzado global.
 
+Con la versión final del watchdog ya corriendo, se repitió un ciclo limpio:
+pantalla apagada a las 20:23:37, detección de audio a las 20:24:08 y congelamiento
+de apps a las 20:24:10. `com.google.android.gms` quedó `hidden=true`, `mForceIdle`
+continuó en `false`, y a las 20:24:23 la sesión seguía en `PLAYING` con el
+`AudioTrack` en `state:started`.
+
 La evidencia confirma que el corte no ocurrió durante estas pruebas, incluso
 con GMS oculto, y que el ahorro de las demás apps siguió funcionando. Conviene
 repetir la comprobación si cambia la versión de YouTube Music o el modo de
