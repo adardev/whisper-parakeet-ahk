@@ -45,9 +45,9 @@ packages_action() {
 
 # A user-selected media player must be allowed to keep its audio session and
 # network path alive after screen-off. Samsung's forced deep idle can kill the
-# audio focus while the app process remains present, and hiding GMS can also
-# take down YouTube Music. Inspect AudioPlaybackConfiguration at the 30 s
-# boundary so ordinary screen-off savings still run when nothing is playing.
+# audio focus while the app process remains present. Inspect
+# AudioPlaybackConfiguration at the 30 s boundary so ordinary screen-off app
+# hiding still runs while global force-idle is skipped during active playback.
 active_media_playback() {
   dumpsys audio 2>/dev/null \
     | grep 'AudioPlaybackConfiguration' \
@@ -103,12 +103,6 @@ freeze_after_delay() {
     set --
     for pkg in $apps; do
       valid_package "$pkg" || continue
-      # YouTube Music can depend on Google Play services for its background
-      # playback path. Keep GMS visible while any media player is active.
-      if [ "$media_active" = true ] && [ "$pkg" = com.google.android.gms ]; then
-        log 'freeze skipped for com.google.android.gms during active media playback'
-        continue
-      fi
       set -- "$@" "$pkg"
     done
     if [ "$#" -gt 0 ]; then

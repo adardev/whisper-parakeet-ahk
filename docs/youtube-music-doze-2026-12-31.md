@@ -27,21 +27,17 @@ sh /data/adb/modules/nemotron-session-patches/nemotron-root-actions.sh \
 ```
 
 El comando confirmó la entrada y puso el paquete en el bucket `EXEMPTED` (`5`),
-pero esa excepción no protegía a YouTube Music de las otras acciones de Nemotron.
-El watchdog también escondía `com.google.android.gms` y forzaba Doze para todo
-el dispositivo. El historial de salida de YouTube Music muestra repetidas
-terminaciones relacionadas con `stop com.google.android.gms due to hiding pkg`;
-en la reproducción observada, el sistema también registró la pérdida del dueño
-de audio focus cuando empezó el idle profundo. Por eso la whitelist por sí sola
-no solucionó el corte.
+pero esa excepción no protegía a YouTube Music del Doze forzado global. El
+historial también contenía salidas con la descripción
+`stop com.google.android.gms due to hiding pkg`; esa pista por sí sola no
+demostraba que GMS fuera necesario para sostener el audio.
 
 ## Corrección en el watchdog
 
 En el límite de 30 segundos, el watchdog revisa `dumpsys audio` para detectar un
-reproductor activo con `USAGE_MEDIA`. Si encuentra reproducción, deja correr el
-congelamiento de las demás apps, conserva visible Google Play services y omite
-`force-idle` mientras el audio está activo. Cuando no hay reproducción, el
-comportamiento de ahorro habitual sigue igual.
+reproductor activo con `USAGE_MEDIA`. Si encuentra reproducción, congela las
+apps configuradas —incluido GMS— y omite `force-idle` mientras el audio está
+activo. Cuando no hay reproducción, también aplica el Doze profundo habitual.
 
 La corrección está en `tools/kernelsu/nemotron-session-patches/auto-freeze-watchdog.sh`
 y ya se instaló en el módulo KernelSU conectado; el watchdog se reinició y la
@@ -50,17 +46,22 @@ versión del dispositivo pasó `sh -n`.
 ## Prueba de pantalla apagada
 
 El 31 de diciembre de 2026 se inició la prueba con YouTube Music en
-`PLAYING(3)` y un `AudioTrack` del UID de YouTube Music en `state:started`. Se
-hicieron dos ciclos de pantalla apagada. En el primero, el watchdog detectó el
-audio al llegar a los 30 segundos y registró que conservó GMS y omitió
-`force-idle`; a los 80 segundos la sesión seguía en `PLAYING`, el `AudioTrack`
-seguía `started` y `mForceIdle=false`. En el segundo ciclo, la sesión y el track
-siguieron activos durante más de 100 segundos después de apagar la pantalla,
-con `mState=ACTIVE` y `mForceIdle=false`. En ambos ciclos se congeló WhatsApp.
+`PLAYING(3)` y un `AudioTrack` del UID de YouTube Music en `state:started`. En
+dos ciclos de pantalla apagada, el watchdog detectó el audio a los 30 segundos,
+congeló WhatsApp y omitió `force-idle`; a los 80 segundos y luego durante más de
+100 segundos la sesión seguía en `PLAYING`, el `AudioTrack` seguía `started` y
+`mForceIdle=false`.
 
-La evidencia confirma que el corte de 30 segundos ya no ocurrió durante estas
-pruebas y que el ahorro de apps restantes siguió funcionando. Conviene repetir
-la comprobación si cambia la versión de YouTube Music o el modo de ahorro.
+Para separar GMS de Doze, se ocultó GMS manualmente con `pm hide` mientras el
+audio seguía activo y Doze permanecía `ACTIVE`. Más de un minuto después, la
+sesión seguía en `PLAYING` y el `AudioTrack` en `started`. Esa prueba indica que
+GMS puede ocultarse durante la reproducción observada; la condición que el
+watchdog debe evitar para proteger el audio es el Doze forzado global.
+
+La evidencia confirma que el corte no ocurrió durante estas pruebas, incluso
+con GMS oculto, y que el ahorro de las demás apps siguió funcionando. Conviene
+repetir la comprobación si cambia la versión de YouTube Music o el modo de
+ahorro.
 
 ## Verificación y recuperación
 
