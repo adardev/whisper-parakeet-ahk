@@ -33,11 +33,15 @@ final class ConversationChrome {
         root.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
             boolean pending;
             @Override public void onGlobalLayout() {
+                // WhatsApp resizes the conversation while the native trays
+                // are dragged. Reapplying toolbar/list chrome on every drag
+                // frame competes with that animation and adds avoidable work.
+                if (Entry.isTrayVisible(root)) return;
                 if (pending) return;
                 pending=true;
                 root.postOnAnimation(() -> {
                     pending=false;
-                    if (root.isAttachedToWindow() && !activity.isFinishing()) apply(root);
+                    if (root.isAttachedToWindow() && !activity.isFinishing() && !Entry.isTrayVisible(root)) apply(root);
                 });
             }
         });

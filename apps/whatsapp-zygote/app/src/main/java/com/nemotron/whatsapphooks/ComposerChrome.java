@@ -7,12 +7,61 @@ import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.content.res.ColorStateList;
+import android.content.Context;
 import android.view.View;
 import android.widget.ImageView;
 import de.robv.android.xposed.XposedHelpers;
 
 /** Arranges the existing composer controls without replacing their actions. */
 final class ComposerChrome {
+    private static volatile int cameraButtonId;
+    private static volatile int attachButtonId;
+    private static volatile int composerLayoutId;
+
+    static void initialize(Context context) {
+        cameraButtonId=context.getResources().getIdentifier("camera_btn","id",context.getPackageName());
+        attachButtonId=context.getResources().getIdentifier("input_attach_button","id",context.getPackageName());
+        composerLayoutId=context.getResources().getIdentifier("text_entry_layout","id",context.getPackageName());
+    }
+
+    static boolean hideCameraButton(View view) {
+        return cameraButtonId!=0 && view!=null && view.getId()==cameraButtonId
+                && "com.whatsapp".equals(view.getContext().getPackageName());
+    }
+
+    static boolean isAttachButton(View view) {
+        return attachButtonId!=0 && view!=null && view.getId()==attachButtonId
+                && "com.whatsapp".equals(view.getContext().getPackageName());
+    }
+
+    static boolean isInsideComposer(View view) {
+        if (view==null || composerLayoutId==0 || !"com.whatsapp".equals(view.getContext().getPackageName())) return false;
+        View current=view;
+        for (int depth=0;depth<12 && current!=null;depth++) {
+            if (current.getId()==composerLayoutId) return true;
+            android.view.ViewParent parent=current.getParent();
+            current=parent instanceof View?(View)parent:null;
+        }
+        return false;
+    }
+
+    static boolean isCameraResource(View view,int resourceId) {
+        if (!isInsideComposer(view) || resourceId==0) return false;
+        try { return view.getResources().getResourceEntryName(resourceId).toLowerCase(java.util.Locale.ROOT).contains("camera"); }
+        catch (RuntimeException ignored) { return false; }
+    }
+
+    static Drawable plusDrawable(View view) { return new PlusDrawable(view); }
+
+    static void setPlusIcon(ImageView button) {
+        if (button!=null && isAttachButton(button) && !(button.getDrawable() instanceof PlusDrawable))
+            button.setImageDrawable(plusDrawable(button));
+    }
+
+    static void onViewAttached(View view) {
+        if (hideCameraButton(view) && view.getVisibility()!=View.GONE) view.setVisibility(View.GONE);
+    }
+
     static void apply(View root) {
         View attach=find(root,"input_attach_button");
         View emoji=find(root,"emoji_picker_btn");
@@ -23,7 +72,7 @@ final class ComposerChrome {
         if (!(attach instanceof ImageView) || !(emoji instanceof ImageView)
                 || attach.getParent()!=emoji.getParent()) return;
         if (attach.getParent() instanceof View) addComposerOutline((View)attach.getParent());
-        if (camera!=null && camera.getVisibility()!=View.GONE) camera.setVisibility(View.GONE);
+        if (camera!=null) onViewAttached(camera);
         boolean recordingButton=microphone!=null && microphone.getVisibility()==View.VISIBLE;
         for (View target:new View[]{microphone,sendContainer,actionButton}) {
             if (target==null) continue;
@@ -41,8 +90,7 @@ final class ComposerChrome {
                 XposedHelpers.removeAdditionalInstanceField(target,"nemotron.microphone.tint.original");
             }
         }
-        ImageView button=(ImageView)attach;
-        if (!(button.getDrawable() instanceof PlusDrawable)) button.setImageDrawable(new PlusDrawable(button));
+        setPlusIcon((ImageView)attach);
         if (attach.getWidth()>0 && emoji.getWidth()>0) {
             float distance=attach.getLeft()-emoji.getLeft();
             if (attach.getTranslationX()!=-distance) attach.setTranslationX(-distance);

@@ -5,6 +5,7 @@ import android.app.Application;
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -67,6 +68,7 @@ public final class Entry implements IXposedHookLoadPackage {
         expressionsBrowserId=context.getResources().getIdentifier("browser_view","id",context.getPackageName());
         expressionsHeaderId=context.getResources().getIdentifier("header_container","id",context.getPackageName());
         expressionsFooterId=context.getResources().getIdentifier("tray_footer","id",context.getPackageName());
+        ComposerChrome.initialize(context);
         installFeature("settings storage",() -> FeatureSettings.initialize(context));
         installFeature("retention metadata",() -> RetainedItems.initialize(context));
         installFeature("native navigation",() -> NativePages.install(loader));
@@ -80,7 +82,6 @@ public final class Entry implements IXposedHookLoadPackage {
         installFeature("conversation filter chrome",() -> NativeFilterChrome.install(context));
         GroupSearch.initializeIds(context);
         installFeature("visual hooks",Entry::installVisualHooks);
-        installFeature("attachment and sticker tray motion",Entry::installTrayMotion);
         installFeature("group navigation icon",() -> installGroupIconHook(loader));
     }
     private static void installFeature(String name,Runnable action) {
@@ -93,42 +94,80 @@ public final class Entry implements IXposedHookLoadPackage {
     private static void installVisualHooks() {
         XposedHelpers.findAndHookMethod(View.class,"setLayoutParams",ViewGroup.LayoutParams.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) NativeFilterChrome.constrainHeight((View)p.thisObject,(ViewGroup.LayoutParams)p.args[0]);
+                View view=(View)p.thisObject;
+                if (hooksEnabled && !isTransientTrayChild(view)) NativeFilterChrome.constrainHeight(view,(ViewGroup.LayoutParams)p.args[0]);
             }
         });
         XposedHelpers.findAndHookMethod(View.class, "setVisibility", int.class, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View view = (View) param.thisObject;
                 try {
+                    if (hooksEnabled && ComposerChrome.hideCameraButton(view)) {
+                        param.args[0]=View.GONE;
+                        return;
+                    }
+                    if (hooksEnabled && isTransientTrayChild(view)) return;
                     if (hooksEnabled && (unwantedAiControl(view) || NativeFilterChrome.blocked(view) || GroupSearch.hideHomeSearchBar(view))) param.args[0] = View.GONE;
                 } catch (RuntimeException ignored) { }
+            }
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                View view=(View)p.thisObject;
+                if (!hooksEnabled || !isTrayEntranceRoot(view)) return;
+                if ((Integer)p.args[0]==View.VISIBLE) animateTrayEntrance(view);
+                else XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.visible",false);
             }
         });
         installInsetsHook(View.class);
         installInsetsHook(ViewGroup.class);
         XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); if (GroupSearch.hideHomeSearchBar(view)) view.setVisibility(View.GONE); }
+                if (hooksEnabled) { View view=(View)p.thisObject; ComposerChrome.onViewAttached(view); if (refreshTransientTrayChild(view)) return; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); if (GroupSearch.hideHomeSearchBar(view)) view.setVisibility(View.GONE); if (isTrayEntranceRoot(view)) animateTrayEntrance(view); }
+            }
+        });
+        XposedHelpers.findAndHookMethod(View.class,"onDetachedFromWindow",new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                View view=(View)p.thisObject;
+                XposedHelpers.removeAdditionalInstanceField(view,"nemotron.tray.child");
+                if (isTrayEntranceRoot(view)) XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.visible",false);
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setId",int.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); FloatingBar.tintHomeTitle(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; if (ComposerChrome.isAttachButton(view)) ComposerChrome.setPlusIcon((ImageView)view); if (isTransientTrayChild(view)) return; FloatingBar.prepare(view); WhatsAppPalette.onViewReady(view); applyAmoledNode(view); suppressAiControl(view); NativeFilterChrome.attached(view); FloatingBar.tintHomeTitle(view); }
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageDrawable",android.graphics.drawable.Drawable.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                if (!hooksEnabled) return;
+                ImageView view=(ImageView)p.thisObject;
+                if (ComposerChrome.isAttachButton(view)) p.args[0]=ComposerChrome.plusDrawable(view);
+            }
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) FloatingBar.tintHomeTitle((View)p.thisObject);
+                View view=(View)p.thisObject;
+                if (hooksEnabled && !isTransientTrayChild(view)) FloatingBar.tintHomeTitle(view);
+            }
+        });
+        XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageResource",int.class,new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                if (!hooksEnabled) return;
+                ImageView view=(ImageView)p.thisObject;
+                if (ComposerChrome.isAttachButton(view)) {
+                    view.setImageDrawable(ComposerChrome.plusDrawable(view));
+                    p.setResult(null);
+                } else if (ComposerChrome.isCameraResource(view,(Integer)p.args[0])) {
+                    p.setResult(null);
+                }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setContentDescription",CharSequence.class,new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
-                if (hooksEnabled) { View view=(View)p.thisObject; suppressAiControl(view); NativeFilterChrome.attached(view); }
+                if (hooksEnabled) { View view=(View)p.thisObject; if (isTransientTrayChild(view)) return; suppressAiControl(view); NativeFilterChrome.attached(view); }
             }
         });
         XposedHelpers.findAndHookMethod(View.class,"setAlpha",float.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 View view=(View)p.thisObject;
+                if (hooksEnabled && isTransientTrayChild(view)) return;
                 if (hooksEnabled && (FloatingBar.entranceMasked(view) || HomeChrome.listEntranceMasked(view))) p.args[0]=0f;
                 if (hooksEnabled && ConversationChrome.fixedAlpha(view)) p.args[0]=1f;
             }
@@ -136,31 +175,37 @@ public final class Entry implements IXposedHookLoadPackage {
         XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"alpha",float.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
+                if (hooksEnabled && isTransientTrayChild(view)) return;
                 if (hooksEnabled && (FloatingBar.entranceMasked(view) || HomeChrome.listEntranceMasked(view))) p.args[0]=0f;
                 if (hooksEnabled && ConversationChrome.fixedAlpha(view)) p.args[0]=1f;
             }
         });
         XposedHelpers.findAndHookMethod(ViewGroup.class,"drawChild",android.graphics.Canvas.class,View.class,long.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (hooksEnabled && (unwantedAiControl((View)p.args[1]) || NativeFilterChrome.blocked((View)p.args[1]))) p.setResult(false);
+                View child=(View)p.args[1];
+                if (hooksEnabled && !isTransientTrayChild(child) && (unwantedAiControl(child) || NativeFilterChrome.blocked(child))) p.setResult(false);
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setImageMatrix",android.graphics.Matrix.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (!hooksEnabled) return;
-                android.graphics.Matrix matrix=FloatingBar.fabIconMatrix((View)p.thisObject);
+                ImageView view=(ImageView)p.thisObject;
+                if (!hooksEnabled || isTransientTrayChild(view)) return;
+                android.graphics.Matrix matrix=FloatingBar.fabIconMatrix(view);
                 if (matrix!=null) p.args[0]=matrix;
             }
         });
         XposedHelpers.findAndHookMethod(android.widget.ImageView.class,"setScaleType",android.widget.ImageView.ScaleType.class,new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
-                if (hooksEnabled && FloatingBar.fabScale((View)p.thisObject)!=null) p.args[0]=android.widget.ImageView.ScaleType.MATRIX;
+                View view=(View)p.thisObject;
+                if (hooksEnabled && !isTransientTrayChild(view) && FloatingBar.fabScale(view)!=null) p.args[0]=android.widget.ImageView.ScaleType.MATRIX;
             }
         });
         for (String axis : new String[]{"setScaleX","setScaleY"}) {
             XposedHelpers.findAndHookMethod(View.class,axis,float.class,new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    Float scale = FloatingBar.fabScale((View)p.thisObject);
+                    View view=(View)p.thisObject;
+                    if (hooksEnabled && isTransientTrayChild(view)) return;
+                    Float scale = FloatingBar.fabScale(view);
                     if (hooksEnabled && scale != null) p.args[0] = scale;
                 }
             });
@@ -170,6 +215,7 @@ public final class Entry implements IXposedHookLoadPackage {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     if (!hooksEnabled) return;
                     View view = (View)XposedHelpers.getObjectField(p.thisObject,"mView");
+                    if (isTransientTrayChild(view)) return;
                     Float scale = FloatingBar.fabScale(view);
                     if (scale != null) p.args[0] = scale;
                 }
@@ -178,7 +224,9 @@ public final class Entry implements IXposedHookLoadPackage {
         for (String axis : new String[]{"X","Y"}) {
             XposedHelpers.findAndHookMethod(View.class,"setTranslation"+axis,float.class,new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    Float position=FloatingBar.fabTranslation((View)p.thisObject,axis);
+                    View view=(View)p.thisObject;
+                    if (hooksEnabled && isTransientTrayChild(view)) return;
+                    Float position=FloatingBar.fabTranslation(view,axis);
                     if (hooksEnabled && position!=null) p.args[0]=position;
                     if (hooksEnabled && "X".equals(axis)) {
                         Float fixed=ConversationChrome.fixedTranslationX((View)p.thisObject);
@@ -189,6 +237,7 @@ public final class Entry implements IXposedHookLoadPackage {
             XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"translation"+axis,float.class,new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
+                    if (hooksEnabled && isTransientTrayChild(view)) return;
                     Float position=FloatingBar.fabTranslation(view,axis);
                     if (hooksEnabled && position!=null) p.args[0]=position;
                     if (hooksEnabled && "X".equals(axis)) {
@@ -200,6 +249,7 @@ public final class Entry implements IXposedHookLoadPackage {
             XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"translation"+axis+"By",float.class,new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
+                    if (hooksEnabled && isTransientTrayChild(view)) return;
                 if (hooksEnabled && (FloatingBar.fabTranslation(view,axis)!=null || "X".equals(axis) && ConversationChrome.fixedTranslationX(view)!=null)) p.args[0]=0f;
                 }
             });
@@ -262,41 +312,6 @@ public final class Entry implements IXposedHookLoadPackage {
             }
         });
     }
-    private static void installTrayMotion() {
-        XposedHelpers.findAndHookMethod(View.class,"onAttachedToWindow",new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam p) {
-                View view=(View)p.thisObject;
-                if (hooksEnabled && isTrayEntranceRoot(view)) animateTrayEntrance(view);
-            }
-        });
-        XposedHelpers.findAndHookMethod(View.class,"onDetachedFromWindow",new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam p) {
-                View view=(View)p.thisObject;
-                if (isTrayEntranceRoot(view)) XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.visible",false);
-            }
-        });
-        XposedHelpers.findAndHookMethod(View.class,"setVisibility",int.class,new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam p) {
-                View view=(View)p.thisObject;
-                if (!hooksEnabled || !isTrayEntranceRoot(view)) return;
-                if ((Integer)p.args[0]==View.VISIBLE) animateTrayEntrance(view);
-                else XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.visible",false);
-            }
-        });
-        XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"setDuration",long.class,new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam p) {
-                View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
-                if (hooksEnabled && isAmoledTraySurface(view)) p.args[0]=Math.max(320L,(Long)p.args[0]);
-            }
-        });
-        XposedHelpers.findAndHookMethod(android.view.ViewPropertyAnimator.class,"setInterpolator",android.animation.TimeInterpolator.class,new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam p) {
-                View view=(View)XposedHelpers.getObjectField(p.thisObject,"mView");
-                if (hooksEnabled && isAmoledTraySurface(view)) p.args[0]=new android.view.animation.DecelerateInterpolator(1.35f);
-            }
-        });
-    }
-
     private static boolean isTrayEntranceRoot(View view) {
         if (view==null || !"com.whatsapp".equals(view.getContext().getPackageName())) return false;
         int id=view.getId();
@@ -307,14 +322,15 @@ public final class Entry implements IXposedHookLoadPackage {
         if (view.getVisibility()!=View.VISIBLE || XposedHelpers.getAdditionalInstanceField(view,"nemotron.tray.visible")!=null
                 && Boolean.TRUE.equals(XposedHelpers.getAdditionalInstanceField(view,"nemotron.tray.visible"))) return;
         XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.visible",true);
-        view.post(() -> {
-            if (!hooksEnabled || !view.isAttachedToWindow() || view.getVisibility()!=View.VISIBLE) return;
-            float lift=18f*view.getResources().getDisplayMetrics().density;
-            view.setAlpha(0f);
-            view.setTranslationY(lift);
-            view.animate().alpha(1f).translationY(0f).setDuration(280L)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f)).start();
-        });
+        if (!hooksEnabled || !view.isAttachedToWindow()) return;
+        // Set the initial offset before the first visible frame. Posting both
+        // operations let the tray flash in place and then jump, especially on
+        // the first sticker-grid inflate.
+        float lift=10f*view.getResources().getDisplayMetrics().density;
+        view.setTranslationY(lift);
+        view.animate().cancel();
+        view.animate().translationY(0f).setDuration(180L)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.15f)).start();
     }
 
     private static void prepareHomeFirstDraw(Activity activity) {
@@ -446,6 +462,40 @@ public final class Entry implements IXposedHookLoadPackage {
             if (bg instanceof ColorDrawable && isDarkCanvas(((ColorDrawable)bg).getColor())) view.setBackgroundColor(Color.BLACK);
         } catch (Throwable ignored) { }
     }
+    private static boolean isTransientTrayChild(View view) {
+        if (view==null || isAmoledTraySurface(view)) return false;
+        Object cached=XposedHelpers.getAdditionalInstanceField(view,"nemotron.tray.child");
+        if (cached instanceof Boolean) return (Boolean)cached;
+        View current=view;
+        for (int depth=0;depth<16 && current!=null;depth++) {
+            android.view.ViewParent parent=current.getParent();
+            if (!(parent instanceof View)) break;
+            current=(View)parent;
+            if (isAmoledTraySurface(current)) {
+                XposedHelpers.setAdditionalInstanceField(current,"nemotron.tray.child",true);
+                XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.child",true);
+                return true;
+            }
+            Object parentCached=XposedHelpers.getAdditionalInstanceField(current,"nemotron.tray.child");
+            if (Boolean.TRUE.equals(parentCached)) {
+                XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.child",true);
+                return true;
+            }
+            if (Boolean.FALSE.equals(parentCached)) {
+                XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.child",false);
+                return false;
+            }
+        }
+        XposedHelpers.setAdditionalInstanceField(view,"nemotron.tray.child",false);
+        return false;
+    }
+
+    private static boolean refreshTransientTrayChild(View view) {
+        if (view==null) return false;
+        XposedHelpers.removeAdditionalInstanceField(view,"nemotron.tray.child");
+        return isTransientTrayChild(view);
+    }
+
     static boolean isAmoledTraySurface(View view) {
         if (view==null || !"com.whatsapp".equals(view.getContext().getPackageName())) return false;
         int id=view.getId();
@@ -457,6 +507,13 @@ public final class Entry implements IXposedHookLoadPackage {
         if (view==null || !"com.whatsapp".equals(view.getContext().getPackageName())) return false;
         int id=view.getId();
         return id!=0 && id!=View.NO_ID && (id==attachmentMediaGridId || id==mediaPickerContainerId);
+    }
+    static boolean isTrayVisible(View root) {
+        if (root==null) return false;
+        View stickers=expressionsTrayId==0?null:root.findViewById(expressionsTrayId);
+        if (stickers!=null && stickers.getVisibility()==View.VISIBLE && stickers.getHeight()>0) return true;
+        View attachments=mediaPickerPanelId==0?null:root.findViewById(mediaPickerPanelId);
+        return attachments!=null && attachments.getVisibility()==View.VISIBLE && attachments.getHeight()>0;
     }
     private static boolean isDarkCanvas(int color) {
         return Color.alpha(color) == 255 && Color.red(color) <= 16 && Color.green(color) <= 24 && Color.blue(color) <= 32;
